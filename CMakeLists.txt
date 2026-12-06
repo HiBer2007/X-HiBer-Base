@@ -85,6 +85,11 @@ add_library(${XH_OS_BACKEND_TARGET} ${XH_BASE_LIB_TYPE}
 )
 
 target_link_libraries(${XH_OS_BACKEND_TARGET} PUBLIC xhiber_base)
+# 若宿主工程提供 stm32cubemx 接口目标（STM32CubeMX 生成的工程），
+# 自动继承其包含路径与编译宏（FreeRTOS / CMSIS / HAL 头文件）。
+if(TARGET stm32cubemx)
+    target_link_libraries(${XH_OS_BACKEND_TARGET} PRIVATE stm32cubemx)
+endif()
 
 set_target_properties(${XH_OS_BACKEND_TARGET} PROPERTIES
     C_STANDARD ${XH_BASE_C_STANDARD}
