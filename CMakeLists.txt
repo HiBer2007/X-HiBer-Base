@@ -45,7 +45,6 @@ add_library(xhiber_os_interface ${XH_OS_LIB_TYPE})
 add_library(XH::os_interface ALIAS xhiber_os_interface)
 
 target_sources(xhiber_os_interface PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_os.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_base_common.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_base_ring.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_base_list.c
@@ -97,6 +96,13 @@ endif()
 # -----------------------------------------------------------------------------
 # 聚合入口：业务与其余库只认 xhiber_os
 # -----------------------------------------------------------------------------
-add_library(xhiber_os INTERFACE)
+# 接口实现（C++ 类 + C 兼容层）放在聚合库里：
+# 静态库链接顺序是"依赖者在前、被依赖者靠后"，把实现放在 INTERFACE 目标里
+# 会让它排在 xhiber_os_bsp 之前，导致 XH_OS_BSP_* 找不到定义。
+add_library(xhiber_os ${XH_OS_LIB_TYPE} ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_os.cpp)
 add_library(XH::os ALIAS xhiber_os)
-target_link_libraries(xhiber_os INTERFACE xhiber_os_interface xhiber_os_bsp)
+target_link_libraries(xhiber_os PUBLIC xhiber_os_interface xhiber_os_bsp)
+set_target_properties(xhiber_os PROPERTIES ${XH_OS_COMMON_PROPS})
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(xhiber_os PRIVATE -Wall -Wextra)
+endif()
