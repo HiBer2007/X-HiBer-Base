@@ -199,8 +199,7 @@ XH_Status XH_OS_BSP_ThreadTerminate(XH_OS_Thread thread)
     return XH_STATUS_STATE_ERR;
   }
   vTaskDelete(static_cast<TaskHandle_t>(*thread->impl));
-  thread->impl->~Thread();
-  delete thread->impl;
+  delete thread->impl;   /* 不要手写 ~Thread() 后再 delete：析构会跑两次 */
   delete thread;
   return XH_STATUS_OK;
 }
@@ -283,8 +282,7 @@ void XH_OS_BSP_SemDelete(XH_OS_Sem sem)
     return;
   }
   if (sem->impl != nullptr) {
-    sem->impl->~Semaphore();
-    delete sem->impl;
+    delete sem->impl;   /* 同上：显式析构 + delete 会双重释放 */
   }
   delete sem;
 }
@@ -347,8 +345,7 @@ void XH_OS_BSP_MutexDelete(XH_OS_Mutex mutex)
     return;
   }
   if (mutex->impl != nullptr) {
-    mutex->impl->~Mutex();
-    delete mutex->impl;
+    delete mutex->impl;   /* 同上：显式析构 + delete 会双重释放 */
   }
   delete mutex;
 }
