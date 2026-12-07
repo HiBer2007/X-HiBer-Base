@@ -32,7 +32,8 @@ extern "C" {
 typedef enum XH_OS_Style : int32_t {
   XH_OS_STYLE_NONE = 0,     /**< 无 RTOS */
   XH_OS_STYLE_CMSIS_V1 = 1, /**< CMSIS-RTOS V1 语义 */
-  XH_OS_STYLE_CMSIS_V2 = 2  /**< CMSIS-RTOS V2 */
+  XH_OS_STYLE_CMSIS_V2 = 2, /**< CMSIS-RTOS V2 */
+  XH_OS_STYLE_LIBXR = 3     /**< LibXR（XRobot 框架）的 OS 抽象 */
 } XH_OS_Style;
 
 /** @brief 查询后端风格（由后端库实现）。 */
