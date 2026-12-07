@@ -68,4 +68,4 @@ XH_Base_StaticByteRing<512> rx_ring;   // 缓冲内嵌，可整体放进 CCM
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。
+LGPL-3.0，见 [LICENSE](LICENSE)。
