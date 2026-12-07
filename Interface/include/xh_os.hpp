@@ -17,6 +17,8 @@
 
 namespace XH {
 namespace OS {
+/** @brief 当前默认 API 版本；将来加 v2 时把 inline 从 v1 换成 v2 即可切换默认版本。 */
+inline namespace v1 {
 
 /** @brief 时间基准与延时。 */
 class Time {
@@ -123,6 +125,7 @@ class System {
   static bool IsRunning();
 };
 
+}  // namespace v1
 }  // namespace OS
 }  // namespace XH
 
