@@ -77,7 +77,8 @@ class Semaphore {
  public:
   Semaphore() = default;
   explicit Semaphore(XH_OS_Sem handle) : handle_(handle) {}
-  ~Semaphore() { Delete(); }
+  /* 不提供析构：句柄可能被多处持有，销毁必须显式 Delete()。
+     若在这里自动删，C 兼容层创建后返回句柄会立刻变成悬空。 */
 
   /** @brief 创建；max 为 0 表示上限 = initial + 1。 */
   XH_Status Create(uint32_t initial, uint32_t max = 0u);
@@ -98,7 +99,7 @@ class Mutex {
  public:
   Mutex() = default;
   explicit Mutex(XH_OS_Mutex handle) : handle_(handle) {}
-  ~Mutex() { Delete(); }
+  /* 同上：不自动销毁，显式 Delete()。 */
 
   XH_Status Create();
   XH_Status Lock(uint32_t timeout_ms);
