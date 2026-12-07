@@ -8,6 +8,7 @@
  *   - 临界区统一用 PRIMASK 保存/关闭，线程与 ISR 语义一致。
  */
 #include "xh_os.h"
+#include "xh_os_bsp.h"
 
 #include <string.h>
 
@@ -62,18 +63,18 @@ static XH_Status xh_status_from_os(osStatus_t status)
 /* ------------------------------------------------------------------------- */
 /* 风格 / 初始化                                                             */
 /* ------------------------------------------------------------------------- */
-XH_OS_Style XH_OS_GetStyle(void)
+XH_OS_Style XH_OS_BSP_GetStyle(void)
 {
   return XH_OS_STYLE_CMSIS_V2;
 }
 
-XH_Status XH_OS_Init(const XH_OS_Config *cfg)
+XH_Status XH_OS_BSP_Init(const XH_OS_Config *cfg)
 {
   (void)cfg; /* CMSIS 后端的时间基准由内核提供 */
   return XH_STATUS_OK;
 }
 
-bool XH_OS_IsRunning(void)
+bool XH_OS_BSP_IsRunning(void)
 {
   return osKernelGetState() == osKernelRunning;
 }
@@ -81,35 +82,35 @@ bool XH_OS_IsRunning(void)
 /* ------------------------------------------------------------------------- */
 /* 时间                                                                      */
 /* ------------------------------------------------------------------------- */
-uint32_t XH_OS_TickGet(void)
+uint32_t XH_OS_BSP_TickGet(void)
 {
   return (uint32_t)osKernelGetTickCount();
 }
 
-void XH_OS_Delay(uint32_t ms)
+void XH_OS_BSP_Delay(uint32_t ms)
 {
   if (ms == 0u) {
     return;
   }
-  if (XH_OS_IsRunning()) {
+  if (XH_OS_BSP_IsRunning()) {
     (void)osDelay(ms);
   }
   /* 调度器未启动时无法阻塞延时：调用方应使用 HAL_Delay 或轮询 */
 }
 
-void XH_OS_Yield(void)
+void XH_OS_BSP_Yield(void)
 {
-  if (XH_OS_IsRunning()) {
+  if (XH_OS_BSP_IsRunning()) {
     (void)osThreadYield();
   }
 }
 
-uint32_t XH_OS_CriticalEnter(void)
+uint32_t XH_OS_BSP_CriticalEnter(void)
 {
   return XH_IrqSave();
 }
 
-void XH_OS_CriticalExit(uint32_t token)
+void XH_OS_BSP_CriticalExit(uint32_t token)
 {
   XH_IrqRestore(token);
 }
@@ -117,7 +118,7 @@ void XH_OS_CriticalExit(uint32_t token)
 /* ------------------------------------------------------------------------- */
 /* 线程                                                                      */
 /* ------------------------------------------------------------------------- */
-XH_Status XH_OS_ThreadCreate(const XH_OS_ThreadCfg *cfg,
+XH_Status XH_OS_BSP_ThreadCreate(const XH_OS_ThreadCfg *cfg,
                              XH_OS_ThreadFn fn,
                              void *arg,
                              XH_OS_Thread *out)
@@ -155,12 +156,12 @@ XH_Status XH_OS_ThreadCreate(const XH_OS_ThreadCfg *cfg,
   return XH_STATUS_OK;
 }
 
-XH_Status XH_OS_ThreadTerminate(XH_OS_Thread thread)
+XH_Status XH_OS_BSP_ThreadTerminate(XH_OS_Thread thread)
 {
   return xh_status_from_os(osThreadTerminate(xh_thread_to_id(thread)));
 }
 
-XH_OS_Thread XH_OS_ThreadSelf(void)
+XH_OS_Thread XH_OS_BSP_ThreadSelf(void)
 {
   return xh_thread_from_id(osThreadGetId());
 }
@@ -168,7 +169,7 @@ XH_OS_Thread XH_OS_ThreadSelf(void)
 /* ------------------------------------------------------------------------- */
 /* 信号量                                                                    */
 /* ------------------------------------------------------------------------- */
-XH_OS_Sem XH_OS_SemCreate(uint32_t initial, uint32_t max)
+XH_OS_Sem XH_OS_BSP_SemCreate(uint32_t initial, uint32_t max)
 {
   if (max == 0u) {
     max = (initial == 0u) ? 1u : (initial + 1u);
@@ -180,12 +181,12 @@ XH_OS_Sem XH_OS_SemCreate(uint32_t initial, uint32_t max)
   return xh_sem_from_id(id);
 }
 
-XH_Status XH_OS_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
+XH_Status XH_OS_BSP_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
 {
   if (sem == nullptr) {
     return XH_STATUS_PTR_NULL;
   }
-  if (!XH_OS_IsRunning()) {
+  if (!XH_OS_BSP_IsRunning()) {
     /* 调度器未启动：退化为非阻塞查计数 */
     return (osSemaphoreGetCount(xh_sem_to_id(sem)) > 0u)
                ? ((osSemaphoreAcquire(xh_sem_to_id(sem), 0u) == osOK) ? XH_STATUS_OK
@@ -195,7 +196,7 @@ XH_Status XH_OS_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
   return xh_status_from_os(osSemaphoreAcquire(xh_sem_to_id(sem), timeout_ms));
 }
 
-XH_Status XH_OS_SemPost(XH_OS_Sem sem)
+XH_Status XH_OS_BSP_SemPost(XH_OS_Sem sem)
 {
   if (sem == nullptr) {
     return XH_STATUS_PTR_NULL;
@@ -203,7 +204,7 @@ XH_Status XH_OS_SemPost(XH_OS_Sem sem)
   return xh_status_from_os(osSemaphoreRelease(xh_sem_to_id(sem)));
 }
 
-XH_Status XH_OS_SemPostFromISR(XH_OS_Sem sem, bool *woken)
+XH_Status XH_OS_BSP_SemPostFromISR(XH_OS_Sem sem, bool *woken)
 {
   if (woken != nullptr) {
     *woken = false; /* CMSIS-RTOS V2 在 ISR 内自行处理 PendSV */
@@ -214,12 +215,12 @@ XH_Status XH_OS_SemPostFromISR(XH_OS_Sem sem, bool *woken)
   return xh_status_from_os(osSemaphoreRelease(xh_sem_to_id(sem)));
 }
 
-uint32_t XH_OS_SemGetCount(XH_OS_Sem sem)
+uint32_t XH_OS_BSP_SemGetCount(XH_OS_Sem sem)
 {
   return (sem == nullptr) ? 0u : (uint32_t)osSemaphoreGetCount(xh_sem_to_id(sem));
 }
 
-void XH_OS_SemDelete(XH_OS_Sem sem)
+void XH_OS_BSP_SemDelete(XH_OS_Sem sem)
 {
   if (sem != nullptr) {
     (void)osSemaphoreDelete(xh_sem_to_id(sem));
@@ -229,12 +230,12 @@ void XH_OS_SemDelete(XH_OS_Sem sem)
 /* ------------------------------------------------------------------------- */
 /* 互斥量                                                                    */
 /* ------------------------------------------------------------------------- */
-XH_OS_Mutex XH_OS_MutexCreate(void)
+XH_OS_Mutex XH_OS_BSP_MutexCreate(void)
 {
   return xh_mutex_from_id(osMutexNew(nullptr));
 }
 
-XH_Status XH_OS_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
+XH_Status XH_OS_BSP_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
 {
   if (mutex == nullptr) {
     return XH_STATUS_PTR_NULL;
@@ -242,7 +243,7 @@ XH_Status XH_OS_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
   return xh_status_from_os(osMutexAcquire(xh_mutex_to_id(mutex), timeout_ms));
 }
 
-XH_Status XH_OS_MutexUnlock(XH_OS_Mutex mutex)
+XH_Status XH_OS_BSP_MutexUnlock(XH_OS_Mutex mutex)
 {
   if (mutex == nullptr) {
     return XH_STATUS_PTR_NULL;
@@ -250,7 +251,7 @@ XH_Status XH_OS_MutexUnlock(XH_OS_Mutex mutex)
   return xh_status_from_os(osMutexRelease(xh_mutex_to_id(mutex)));
 }
 
-void XH_OS_MutexDelete(XH_OS_Mutex mutex)
+void XH_OS_BSP_MutexDelete(XH_OS_Mutex mutex)
 {
   if (mutex != nullptr) {
     (void)osMutexDelete(xh_mutex_to_id(mutex));

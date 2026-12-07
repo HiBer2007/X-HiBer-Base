@@ -8,6 +8,7 @@
  *   信号量/互斥量用固定静态池实现，数量上限见文件内常量。
  */
 #include "xh_os.h"
+#include "xh_os_bsp.h"
 
 /* ------------------------------------------------------------------------- */
 /* 内部状态                                                                  */
@@ -37,12 +38,12 @@ static struct XH_OS_MutexObj s_mutexes[XH_OS_NONE_MAX_MUTEXES];
 /* ------------------------------------------------------------------------- */
 /* 风格 / 初始化                                                             */
 /* ------------------------------------------------------------------------- */
-XH_OS_Style XH_OS_GetStyle(void)
+XH_OS_Style XH_OS_BSP_GetStyle(void)
 {
   return XH_OS_STYLE_NONE;
 }
 
-XH_Status XH_OS_Init(const XH_OS_Config *cfg)
+XH_Status XH_OS_BSP_Init(const XH_OS_Config *cfg)
 {
   s_tick_fn = (cfg != nullptr) ? cfg->tick_fn : nullptr;
   for (uint32_t i = 0u; i < (uint32_t)XH_OS_NONE_MAX_SEMS; ++i) {
@@ -58,7 +59,7 @@ XH_Status XH_OS_Init(const XH_OS_Config *cfg)
   return XH_STATUS_OK;
 }
 
-bool XH_OS_IsRunning(void)
+bool XH_OS_BSP_IsRunning(void)
 {
   return false; /* 裸机：不存在调度器 */
 }
@@ -66,12 +67,12 @@ bool XH_OS_IsRunning(void)
 /* ------------------------------------------------------------------------- */
 /* 时间                                                                      */
 /* ------------------------------------------------------------------------- */
-uint32_t XH_OS_TickGet(void)
+uint32_t XH_OS_BSP_TickGet(void)
 {
   return (s_tick_fn != nullptr) ? s_tick_fn() : 0u;
 }
 
-void XH_OS_Delay(uint32_t ms)
+void XH_OS_BSP_Delay(uint32_t ms)
 {
   if ((s_tick_fn == nullptr) || (ms == 0u)) {
     return;
@@ -82,17 +83,17 @@ void XH_OS_Delay(uint32_t ms)
   }
 }
 
-void XH_OS_Yield(void)
+void XH_OS_BSP_Yield(void)
 {
   XH_CompilerBarrier();
 }
 
-uint32_t XH_OS_CriticalEnter(void)
+uint32_t XH_OS_BSP_CriticalEnter(void)
 {
   return XH_IrqSave();
 }
 
-void XH_OS_CriticalExit(uint32_t token)
+void XH_OS_BSP_CriticalExit(uint32_t token)
 {
   XH_IrqRestore(token);
 }
@@ -100,7 +101,7 @@ void XH_OS_CriticalExit(uint32_t token)
 /* ------------------------------------------------------------------------- */
 /* 线程：裸机不提供                                                          */
 /* ------------------------------------------------------------------------- */
-XH_Status XH_OS_ThreadCreate(const XH_OS_ThreadCfg *cfg,
+XH_Status XH_OS_BSP_ThreadCreate(const XH_OS_ThreadCfg *cfg,
                              XH_OS_ThreadFn fn,
                              void *arg,
                              XH_OS_Thread *out)
@@ -114,13 +115,13 @@ XH_Status XH_OS_ThreadCreate(const XH_OS_ThreadCfg *cfg,
   return XH_STATUS_NOT_SUPPORT;
 }
 
-XH_Status XH_OS_ThreadTerminate(XH_OS_Thread thread)
+XH_Status XH_OS_BSP_ThreadTerminate(XH_OS_Thread thread)
 {
   (void)thread;
   return XH_STATUS_NOT_SUPPORT;
 }
 
-XH_OS_Thread XH_OS_ThreadSelf(void)
+XH_OS_Thread XH_OS_BSP_ThreadSelf(void)
 {
   return nullptr;
 }
@@ -128,7 +129,7 @@ XH_OS_Thread XH_OS_ThreadSelf(void)
 /* ------------------------------------------------------------------------- */
 /* 信号量                                                                    */
 /* ------------------------------------------------------------------------- */
-XH_OS_Sem XH_OS_SemCreate(uint32_t initial, uint32_t max)
+XH_OS_Sem XH_OS_BSP_SemCreate(uint32_t initial, uint32_t max)
 {
   if (max == 0u) {
     max = (initial == 0u) ? 1u : (initial + 1u);
@@ -153,7 +154,7 @@ XH_OS_Sem XH_OS_SemCreate(uint32_t initial, uint32_t max)
   return (XH_OS_Sem)slot;
 }
 
-XH_Status XH_OS_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
+XH_Status XH_OS_BSP_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
 {
   (void)timeout_ms; /* 裸机不阻塞 */
   if (sem == nullptr) {
@@ -171,7 +172,7 @@ XH_Status XH_OS_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
   return status;
 }
 
-XH_Status XH_OS_SemPost(XH_OS_Sem sem)
+XH_Status XH_OS_BSP_SemPost(XH_OS_Sem sem)
 {
   if (sem == nullptr) {
     return XH_STATUS_PTR_NULL;
@@ -188,20 +189,20 @@ XH_Status XH_OS_SemPost(XH_OS_Sem sem)
   return status;
 }
 
-XH_Status XH_OS_SemPostFromISR(XH_OS_Sem sem, bool *woken)
+XH_Status XH_OS_BSP_SemPostFromISR(XH_OS_Sem sem, bool *woken)
 {
   if (woken != nullptr) {
     *woken = false;
   }
-  return XH_OS_SemPost(sem);
+  return XH_OS_BSP_SemPost(sem);
 }
 
-uint32_t XH_OS_SemGetCount(XH_OS_Sem sem)
+uint32_t XH_OS_BSP_SemGetCount(XH_OS_Sem sem)
 {
   return (sem == nullptr) ? 0u : sem->count;
 }
 
-void XH_OS_SemDelete(XH_OS_Sem sem)
+void XH_OS_BSP_SemDelete(XH_OS_Sem sem)
 {
   if (sem == nullptr) {
     return;
@@ -216,7 +217,7 @@ void XH_OS_SemDelete(XH_OS_Sem sem)
 /* ------------------------------------------------------------------------- */
 /* 互斥量：裸机等价于"可嵌套中断屏蔽"                                        */
 /* ------------------------------------------------------------------------- */
-XH_OS_Mutex XH_OS_MutexCreate(void)
+XH_OS_Mutex XH_OS_BSP_MutexCreate(void)
 {
   uint32_t token = XH_IrqSave();
   struct XH_OS_MutexObj *slot = nullptr;
@@ -235,7 +236,7 @@ XH_OS_Mutex XH_OS_MutexCreate(void)
   return (XH_OS_Mutex)slot;
 }
 
-XH_Status XH_OS_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
+XH_Status XH_OS_BSP_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
 {
   (void)timeout_ms;
   if (mutex == nullptr) {
@@ -248,7 +249,7 @@ XH_Status XH_OS_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
   return XH_STATUS_OK;
 }
 
-XH_Status XH_OS_MutexUnlock(XH_OS_Mutex mutex)
+XH_Status XH_OS_BSP_MutexUnlock(XH_OS_Mutex mutex)
 {
   if (mutex == nullptr) {
     return XH_STATUS_PTR_NULL;
@@ -263,7 +264,7 @@ XH_Status XH_OS_MutexUnlock(XH_OS_Mutex mutex)
   return XH_STATUS_OK;
 }
 
-void XH_OS_MutexDelete(XH_OS_Mutex mutex)
+void XH_OS_BSP_MutexDelete(XH_OS_Mutex mutex)
 {
   if (mutex == nullptr) {
     return;

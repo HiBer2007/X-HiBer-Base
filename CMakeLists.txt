@@ -45,6 +45,7 @@ add_library(xhiber_os_interface ${XH_OS_LIB_TYPE})
 add_library(XH::os_interface ALIAS xhiber_os_interface)
 
 target_sources(xhiber_os_interface PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_os.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_base_common.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_base_ring.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_base_list.c

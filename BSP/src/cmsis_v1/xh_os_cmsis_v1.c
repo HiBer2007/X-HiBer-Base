@@ -12,6 +12,7 @@
  *         保证"低于/等于/高于"的相对关系在任何配置下都成立。
  */
 #include "xh_os.h"
+#include "xh_os_bsp.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -53,18 +54,18 @@ static inline SemaphoreHandle_t xh_mutex_to_handle(XH_OS_Mutex mutex)
 /* ------------------------------------------------------------------------- */
 /* 风格 / 初始化                                                             */
 /* ------------------------------------------------------------------------- */
-XH_OS_Style XH_OS_GetStyle(void)
+XH_OS_Style XH_OS_BSP_GetStyle(void)
 {
   return XH_OS_STYLE_CMSIS_V1;
 }
 
-XH_Status XH_OS_Init(const XH_OS_Config *cfg)
+XH_Status XH_OS_BSP_Init(const XH_OS_Config *cfg)
 {
   (void)cfg; /* FreeRTOS 提供时间基准 */
   return XH_STATUS_OK;
 }
 
-bool XH_OS_IsRunning(void)
+bool XH_OS_BSP_IsRunning(void)
 {
   return xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED;
 }
@@ -72,35 +73,35 @@ bool XH_OS_IsRunning(void)
 /* ------------------------------------------------------------------------- */
 /* 时间                                                                      */
 /* ------------------------------------------------------------------------- */
-uint32_t XH_OS_TickGet(void)
+uint32_t XH_OS_BSP_TickGet(void)
 {
   return (uint32_t)xTaskGetTickCount();
 }
 
-void XH_OS_Delay(uint32_t ms)
+void XH_OS_BSP_Delay(uint32_t ms)
 {
   if (ms == 0u) {
     return;
   }
-  if (XH_OS_IsRunning()) {
+  if (XH_OS_BSP_IsRunning()) {
     vTaskDelay(pdMS_TO_TICKS(ms));
   }
   /* 调度器未启动时 vTaskDelay 会触发断言，这里静默返回 */
 }
 
-void XH_OS_Yield(void)
+void XH_OS_BSP_Yield(void)
 {
-  if (XH_OS_IsRunning()) {
+  if (XH_OS_BSP_IsRunning()) {
     taskYIELD();
   }
 }
 
-uint32_t XH_OS_CriticalEnter(void)
+uint32_t XH_OS_BSP_CriticalEnter(void)
 {
   return XH_IrqSave();
 }
 
-void XH_OS_CriticalExit(uint32_t token)
+void XH_OS_BSP_CriticalExit(uint32_t token)
 {
   XH_IrqRestore(token);
 }
@@ -122,7 +123,7 @@ static UBaseType_t xh_v1_priority(XH_OS_Priority priority)
   return (UBaseType_t)((normalized * span) / ((uint32_t)XH_OS_PRIO_REALTIME - 1u));
 }
 
-XH_Status XH_OS_ThreadCreate(const XH_OS_ThreadCfg *cfg,
+XH_Status XH_OS_BSP_ThreadCreate(const XH_OS_ThreadCfg *cfg,
                              XH_OS_ThreadFn fn,
                              void *arg,
                              XH_OS_Thread *out)
@@ -157,7 +158,7 @@ XH_Status XH_OS_ThreadCreate(const XH_OS_ThreadCfg *cfg,
   return XH_STATUS_OK;
 }
 
-XH_Status XH_OS_ThreadTerminate(XH_OS_Thread thread)
+XH_Status XH_OS_BSP_ThreadTerminate(XH_OS_Thread thread)
 {
   TaskHandle_t handle = xh_thread_to_handle(thread);
   if (handle == nullptr) {
@@ -171,7 +172,7 @@ XH_Status XH_OS_ThreadTerminate(XH_OS_Thread thread)
   return XH_STATUS_OK;
 }
 
-XH_OS_Thread XH_OS_ThreadSelf(void)
+XH_OS_Thread XH_OS_BSP_ThreadSelf(void)
 {
   return xh_thread_from_handle(xTaskGetCurrentTaskHandle());
 }
@@ -179,7 +180,7 @@ XH_OS_Thread XH_OS_ThreadSelf(void)
 /* ------------------------------------------------------------------------- */
 /* 信号量                                                                    */
 /* ------------------------------------------------------------------------- */
-XH_OS_Sem XH_OS_SemCreate(uint32_t initial, uint32_t max)
+XH_OS_Sem XH_OS_BSP_SemCreate(uint32_t initial, uint32_t max)
 {
   if (max == 0u) {
     max = (initial == 0u) ? 1u : (initial + 1u);
@@ -199,7 +200,7 @@ XH_OS_Sem XH_OS_SemCreate(uint32_t initial, uint32_t max)
   return xh_sem_from_handle(handle);
 }
 
-XH_Status XH_OS_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
+XH_Status XH_OS_BSP_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
 {
   SemaphoreHandle_t handle = xh_sem_to_handle(sem);
   if (handle == nullptr) {
@@ -214,7 +215,7 @@ XH_Status XH_OS_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
   return (xSemaphoreTake(handle, ticks) == pdTRUE) ? XH_STATUS_OK : XH_STATUS_TIMEOUT;
 }
 
-XH_Status XH_OS_SemPost(XH_OS_Sem sem)
+XH_Status XH_OS_BSP_SemPost(XH_OS_Sem sem)
 {
   SemaphoreHandle_t handle = xh_sem_to_handle(sem);
   if (handle == nullptr) {
@@ -223,7 +224,7 @@ XH_Status XH_OS_SemPost(XH_OS_Sem sem)
   return (xSemaphoreGive(handle) == pdTRUE) ? XH_STATUS_OK : XH_STATUS_FULL;
 }
 
-XH_Status XH_OS_SemPostFromISR(XH_OS_Sem sem, bool *woken)
+XH_Status XH_OS_BSP_SemPostFromISR(XH_OS_Sem sem, bool *woken)
 {
   SemaphoreHandle_t handle = xh_sem_to_handle(sem);
   if (handle == nullptr) {
@@ -239,13 +240,13 @@ XH_Status XH_OS_SemPostFromISR(XH_OS_Sem sem, bool *woken)
   return (rc == pdTRUE) ? XH_STATUS_OK : XH_STATUS_FULL;
 }
 
-uint32_t XH_OS_SemGetCount(XH_OS_Sem sem)
+uint32_t XH_OS_BSP_SemGetCount(XH_OS_Sem sem)
 {
   SemaphoreHandle_t handle = xh_sem_to_handle(sem);
   return (handle == nullptr) ? 0u : (uint32_t)uxSemaphoreGetCount(handle);
 }
 
-void XH_OS_SemDelete(XH_OS_Sem sem)
+void XH_OS_BSP_SemDelete(XH_OS_Sem sem)
 {
   SemaphoreHandle_t handle = xh_sem_to_handle(sem);
   if (handle != nullptr) {
@@ -256,12 +257,12 @@ void XH_OS_SemDelete(XH_OS_Sem sem)
 /* ------------------------------------------------------------------------- */
 /* 互斥量（FreeRTOS 互斥量自带优先级继承）                                   */
 /* ------------------------------------------------------------------------- */
-XH_OS_Mutex XH_OS_MutexCreate(void)
+XH_OS_Mutex XH_OS_BSP_MutexCreate(void)
 {
   return xh_mutex_from_handle(xSemaphoreCreateMutex());
 }
 
-XH_Status XH_OS_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
+XH_Status XH_OS_BSP_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
 {
   SemaphoreHandle_t handle = xh_mutex_to_handle(mutex);
   if (handle == nullptr) {
@@ -276,7 +277,7 @@ XH_Status XH_OS_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
   return (xSemaphoreTake(handle, ticks) == pdTRUE) ? XH_STATUS_OK : XH_STATUS_TIMEOUT;
 }
 
-XH_Status XH_OS_MutexUnlock(XH_OS_Mutex mutex)
+XH_Status XH_OS_BSP_MutexUnlock(XH_OS_Mutex mutex)
 {
   SemaphoreHandle_t handle = xh_mutex_to_handle(mutex);
   if (handle == nullptr) {
@@ -285,7 +286,7 @@ XH_Status XH_OS_MutexUnlock(XH_OS_Mutex mutex)
   return (xSemaphoreGive(handle) == pdTRUE) ? XH_STATUS_OK : XH_STATUS_STATE_ERR;
 }
 
-void XH_OS_MutexDelete(XH_OS_Mutex mutex)
+void XH_OS_BSP_MutexDelete(XH_OS_Mutex mutex)
 {
   SemaphoreHandle_t handle = xh_mutex_to_handle(mutex);
   if (handle != nullptr) {
