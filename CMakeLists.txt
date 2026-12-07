@@ -1,113 +1,101 @@
 # -----------------------------------------------------------------------------
-# X-HiBer-Base
+# X-HiBer-OS
 #
-# 组件：
-#   xhiber_base        核心（状态码 / 环形缓冲 / 链表），与 OS 无关
-#   xhiber_base_os_*   OS 子系统后端，三选一（与 HAL 的多实现方式一致）
-#   xhiber_base_os     指向当前选中后端的别名，业务/其余库统一链接它
-#   xhiber_base_all    便捷聚合（核心 + 当前后端）
+# 模块（只建当前真正需要的，未用到的模块名不预留）：
+#   xhiber_os_interface  对外接口层：状态码 / 无锁环形缓冲 / 侵入式链表 / OS 接口声明
+#   xhiber_os_bsp        后端实现：按 XH_OS_BACKEND 选择 cmsis_v2 / cmsis_v1 / none
+#   xhiber_os            聚合入口（INTERFACE），业务与其余库统一链接它
 #
-# 用法（子模块方式引入）：
-#   set(XH_BASE_OS "cmsis_v2" CACHE STRING "" FORCE)
-#   add_subdirectory(submodules/X-HiBer-Base)
-#   target_link_libraries(app PRIVATE xhiber_base_all)
+# 用法（submodule 方式引入）：
+#   set(XH_OS_BACKEND "cmsis_v2" CACHE STRING "" FORCE)
+#   add_subdirectory(submodules/X-HiBer-OS)
+#   target_link_libraries(app PRIVATE xhiber_os)
 # -----------------------------------------------------------------------------
 cmake_minimum_required(VERSION 3.20)
 
-project(X-HiBer-Base VERSION 0.1.0 LANGUAGES C CXX)
+project(X-HiBer-OS VERSION 0.1.0 LANGUAGES C CXX)
 
 # 库类型：STATIC（默认）或 OBJECT
-set(XH_BASE_LIB_TYPE "STATIC" CACHE STRING "xhiber_base library type: STATIC or OBJECT")
-set_property(CACHE XH_BASE_LIB_TYPE PROPERTY STRINGS STATIC OBJECT)
+set(XH_OS_LIB_TYPE "STATIC" CACHE STRING "X-HiBer-OS library type: STATIC or OBJECT")
+set_property(CACHE XH_OS_LIB_TYPE PROPERTY STRINGS STATIC OBJECT)
 
-# OS 后端：none / cmsis_v1 / cmsis_v2
-set(XH_BASE_OS "cmsis_v2" CACHE STRING "OS backend: none | cmsis_v1 | cmsis_v2")
-set_property(CACHE XH_BASE_OS PROPERTY STRINGS none cmsis_v1 cmsis_v2)
+# OS 后端：none / cmsis_v1 / cmsis_v2（libxr 后续补充）
+set(XH_OS_BACKEND "cmsis_v2" CACHE STRING "OS backend: none | cmsis_v1 | cmsis_v2")
+set_property(CACHE XH_OS_BACKEND PROPERTY STRINGS none cmsis_v1 cmsis_v2)
 
-set(XH_BASE_C_STANDARD 23)
-set(XH_BASE_CXX_STANDARD 17)
+set(XH_OS_C_STANDARD 23)
+set(XH_OS_CXX_STANDARD 17)
 
-# -----------------------------------------------------------------------------
-# 核心库
-# -----------------------------------------------------------------------------
-add_library(xhiber_base ${XH_BASE_LIB_TYPE})
-add_library(XH::base ALIAS xhiber_base)
+if(NOT XH_OS_LIB_TYPE MATCHES "^(STATIC|OBJECT)$")
+    message(FATAL_ERROR "X-HiBer-OS: XH_OS_LIB_TYPE must be STATIC or OBJECT")
+endif()
 
-target_sources(xhiber_base PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/xh_base_common.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/xh_base_ring.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/xh_base_list.c
-)
-
-target_include_directories(xhiber_base PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-)
-
-set_target_properties(xhiber_base PROPERTIES
-    C_STANDARD ${XH_BASE_C_STANDARD}
+set(XH_OS_COMMON_PROPS
+    C_STANDARD ${XH_OS_C_STANDARD}
     C_STANDARD_REQUIRED ON
-    CXX_STANDARD ${XH_BASE_CXX_STANDARD}
+    CXX_STANDARD ${XH_OS_CXX_STANDARD}
     CXX_STANDARD_REQUIRED ON
     POSITION_INDEPENDENT_CODE OFF
 )
 
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(xhiber_base PRIVATE -Wall -Wextra)
-endif()
+# -----------------------------------------------------------------------------
+# Interface：与 OS 无关的核心
+# -----------------------------------------------------------------------------
+add_library(xhiber_os_interface ${XH_OS_LIB_TYPE})
+add_library(XH::os_interface ALIAS xhiber_os_interface)
 
-target_compile_definitions(xhiber_base PUBLIC
-    XH_BASE_VERSION_STRING_VALUE="${PROJECT_VERSION}"
+target_sources(xhiber_os_interface PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_base_common.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_base_ring.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_base_list.c
 )
 
-# -----------------------------------------------------------------------------
-# OS 子系统：按 XH_BASE_OS 选择后端实现
-# -----------------------------------------------------------------------------
-set(XH_OS_BACKEND_SOURCE "")
-set(XH_OS_BACKEND_TARGET "")
+target_include_directories(xhiber_os_interface PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Interface/include>
+)
 
-if(XH_BASE_OS STREQUAL "none")
-    set(XH_OS_BACKEND_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/src/os/none/xh_os_none.c)
-    set(XH_OS_BACKEND_TARGET xhiber_base_os_none)
-elseif(XH_BASE_OS STREQUAL "cmsis_v1")
-    set(XH_OS_BACKEND_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/src/os/cmsis_v1/xh_os_cmsis_v1.c)
-    set(XH_OS_BACKEND_TARGET xhiber_base_os_cmsis_v1)
-elseif(XH_BASE_OS STREQUAL "cmsis_v2")
-    set(XH_OS_BACKEND_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/src/os/cmsis_v2/xh_os_cmsis_v2.c)
-    set(XH_OS_BACKEND_TARGET xhiber_base_os_cmsis_v2)
+set_target_properties(xhiber_os_interface PROPERTIES ${XH_OS_COMMON_PROPS})
+target_compile_definitions(xhiber_os_interface PUBLIC
+    XH_OS_VERSION_STRING_VALUE="${PROJECT_VERSION}"
+)
+
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(xhiber_os_interface PRIVATE -Wall -Wextra)
+endif()
+
+# -----------------------------------------------------------------------------
+# BSP：按 XH_OS_BACKEND 选择后端实现
+# -----------------------------------------------------------------------------
+set(XH_OS_BSP_SOURCE "")
+if(XH_OS_BACKEND STREQUAL "none")
+    set(XH_OS_BSP_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/BSP/src/none/xh_os_none.c)
+elseif(XH_OS_BACKEND STREQUAL "cmsis_v1")
+    set(XH_OS_BSP_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/BSP/src/cmsis_v1/xh_os_cmsis_v1.c)
+elseif(XH_OS_BACKEND STREQUAL "cmsis_v2")
+    set(XH_OS_BSP_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/BSP/src/cmsis_v2/xh_os_cmsis_v2.c)
 else()
-    message(FATAL_ERROR "X-HiBer-Base: unknown XH_BASE_OS='${XH_BASE_OS}' (none|cmsis_v1|cmsis_v2)")
+    message(FATAL_ERROR "X-HiBer-OS: unknown XH_OS_BACKEND='${XH_OS_BACKEND}' (none|cmsis_v1|cmsis_v2)")
 endif()
 
-message(STATUS "X-HiBer-Base: OS backend = ${XH_BASE_OS} (${XH_OS_BACKEND_TARGET})")
+message(STATUS "X-HiBer-OS: backend = ${XH_OS_BACKEND}")
 
-add_library(${XH_OS_BACKEND_TARGET} ${XH_BASE_LIB_TYPE}
-    ${XH_OS_BACKEND_SOURCE}
-)
+add_library(xhiber_os_bsp ${XH_OS_LIB_TYPE} ${XH_OS_BSP_SOURCE})
+add_library(XH::os_bsp ALIAS xhiber_os_bsp)
 
-target_link_libraries(${XH_OS_BACKEND_TARGET} PUBLIC xhiber_base)
-# 若宿主工程提供 stm32cubemx 接口目标（STM32CubeMX 生成的工程），
-# 自动继承其包含路径与编译宏（FreeRTOS / CMSIS / HAL 头文件）。
+target_link_libraries(xhiber_os_bsp PUBLIC xhiber_os_interface)
+# 宿主工程提供 stm32cubemx 接口目标时，自动继承其包含路径与编译宏
 if(TARGET stm32cubemx)
-    target_link_libraries(${XH_OS_BACKEND_TARGET} PRIVATE stm32cubemx)
+    target_link_libraries(xhiber_os_bsp PRIVATE stm32cubemx)
 endif()
 
-set_target_properties(${XH_OS_BACKEND_TARGET} PROPERTIES
-    C_STANDARD ${XH_BASE_C_STANDARD}
-    C_STANDARD_REQUIRED ON
-    CXX_STANDARD ${XH_BASE_CXX_STANDARD}
-    CXX_STANDARD_REQUIRED ON
-    POSITION_INDEPENDENT_CODE OFF
-)
-
+set_target_properties(xhiber_os_bsp PROPERTIES ${XH_OS_COMMON_PROPS})
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(${XH_OS_BACKEND_TARGET} PRIVATE -Wall -Wextra)
+    target_compile_options(xhiber_os_bsp PRIVATE -Wall -Wextra)
 endif()
 
-# 统一入口名：业务代码只认 xhiber_base_os
-add_library(xhiber_base_os ALIAS ${XH_OS_BACKEND_TARGET})
-add_library(XH::os ALIAS ${XH_OS_BACKEND_TARGET})
-
-# 聚合：核心 + 当前后端
-add_library(xhiber_base_all INTERFACE)
-add_library(XH::base_all ALIAS xhiber_base_all)
-target_link_libraries(xhiber_base_all INTERFACE xhiber_base ${XH_OS_BACKEND_TARGET})
+# -----------------------------------------------------------------------------
+# 聚合入口：业务与其余库只认 xhiber_os
+# -----------------------------------------------------------------------------
+add_library(xhiber_os INTERFACE)
+add_library(XH::os ALIAS xhiber_os)
+target_link_libraries(xhiber_os INTERFACE xhiber_os_interface xhiber_os_bsp)
