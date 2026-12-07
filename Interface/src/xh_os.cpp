@@ -202,13 +202,15 @@ void XH_OS_CriticalExit(uint32_t token)
 XH_Status XH_OS_ThreadCreate(const XH_OS_ThreadCfg *cfg, XH_OS_ThreadFn fn, void *arg,
                              XH_OS_Thread *out)
 {
-  XH::OS::Thread thread;
   const XH_OS_ThreadCfg def = {nullptr, 0u, XH_OS_PRIO_NORMAL, false};
   const XH_OS_ThreadCfg *use = (cfg != nullptr) ? cfg : &def;
+  /* 直接走 BSP 原语：C 兼容层必须把 stack_in_ccm 等字段原样透传，
+     不能经过 C++ 类的便捷重载（那会丢掉字段）。 */
+  XH_OS_Thread handle = nullptr;
   const XH_Status st =
-      thread.Create(use->name, fn, arg, use->stack_size, use->priority);
+      XH_OS_BSP_ThreadCreate(use, fn, arg, &handle);
   if (out != nullptr) {
-    *out = thread.Handle();
+    *out = handle;
   }
   return st;
 }
