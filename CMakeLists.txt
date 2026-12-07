@@ -103,8 +103,8 @@ add_library(xhiber_os STATIC ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_os.cpp
 add_library(XH::os ALIAS xhiber_os)
 target_link_libraries(xhiber_os PUBLIC xhiber_os_interface xhiber_os_bsp)
 
-/* 聚合库固定用 STATIC：它只负责把 Interface/BSP 的目标文件与自身实现聚合起来，
-   STATIC 链接 OBJECT 库时 CMake 会自动带上其目标文件，无需手工处理。 */
+# 聚合库固定用 STATIC：它只负责把 Interface/BSP 的目标文件与自身实现聚合起来，
+# STATIC 链接 OBJECT 库时 CMake 会自动带上其目标文件，无需手工处理。
 set_target_properties(xhiber_os PROPERTIES ${XH_OS_COMMON_PROPS})
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(xhiber_os PRIVATE -Wall -Wextra)
