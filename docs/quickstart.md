@@ -3,16 +3,16 @@
 ## 1. 引入
 
 ```bash
-git submodule add https://github.com/HiBer2007/X-HiBer-Base.git submodules/X-HiBer-Base
+git submodule add https://github.com/HiBer2007/X-HiBer-OS.git submodules/X-HiBer-OS
 ```
 
 ```cmake
-set(XH_BASE_OS "cmsis_v2" CACHE STRING "" FORCE)  # 见下表
-add_subdirectory(submodules/X-HiBer-Base)
-target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE xhiber_base_all)
+set(XH_OS_BACKEND "cmsis_v2" CACHE STRING "" FORCE)  # 见下表
+add_subdirectory(submodules/X-HiBer-OS)
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE xhiber_os)
 ```
 
-`XH_BASE_OS` 取值：
+`XH_OS_BACKEND` 取值：
 
 | 值 | 适用工程 | 依赖 |
 | --- | --- | --- |

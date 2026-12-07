@@ -3,8 +3,8 @@
 ## 1. 作为 submodule 引入
 
 ```bash
-git submodule add https://github.com/HiBer2007/X-HiBer-Base.git third_party/X-HiBer-Base
-git commit -m "chore: add X-HiBer-Base submodule"
+git submodule add https://github.com/HiBer2007/X-HiBer-OS.git third_party/X-HiBer-OS
+git commit -m "chore: add X-HiBer-OS submodule"
 ```
 
 克隆带 submodule 的工程：
@@ -18,9 +18,9 @@ git submodule update --init --recursive
 ## 2. CMake 集成
 
 ```cmake
-add_subdirectory(third_party/X-HiBer-Base)
+add_subdirectory(third_party/X-HiBer-OS)
 
-target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE xhiber_base_all)
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE xhiber_os)
 ```
 
 也可只链接需要的部分：
@@ -28,32 +28,32 @@ target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE xhiber_base_all)
 | 目标 | 内容 |
 | --- | --- |
 | `xhiber_base` | 核心：状态码 / 环形缓冲 / 链表，不依赖任何 OS |
-| `xhiber_base_os` | 当前选中的 OS 后端（`XH_BASE_OS`） |
-| `xhiber_base_all` | 上面两者之和（推荐） |
+| `xhiber_os_bsp` | 当前选中的 OS 后端（`XH_OS_BACKEND`） |
+| `xhiber_os` | 上面两者之和（推荐） |
 
 别名：`XH::base`、`XH::os`、`XH::base_all`。
 
 ## 3. 选择 OS 后端
 
 ```cmake
-set(XH_BASE_OS "none" CACHE STRING "" FORCE)       # 裸机
-set(XH_BASE_OS "cmsis_v1" CACHE STRING "" FORCE)   # FreeRTOS 内核 + V1 语义
-set(XH_BASE_OS "cmsis_v2" CACHE STRING "" FORCE)   # CMSIS-RTOS V2（默认）
+set(XH_OS_BACKEND "none" CACHE STRING "" FORCE)       # 裸机
+set(XH_OS_BACKEND "cmsis_v1" CACHE STRING "" FORCE)   # FreeRTOS 内核 + V1 语义
+set(XH_OS_BACKEND "cmsis_v2" CACHE STRING "" FORCE)   # CMSIS-RTOS V2（默认）
 ```
 
-具体目标是 `xhiber_base_os_<后端名>`（`_none` / `_cmsis_v1` / `_cmsis_v2`），
-`xhiber_base_os` 是指向当前选中后端的别名，业务代码只认这个名字。
+具体目标是 `xhiber_os_bsp_<后端名>`（`_none` / `_cmsis_v1` / `_cmsis_v2`），
+`xhiber_os_bsp` 是指向当前选中后端的别名，业务代码只认这个名字。
 
 ## 4. 库类型：静态库 / 对象库
 
 ```cmake
-set(XH_BASE_LIB_TYPE "OBJECT" CACHE STRING "" FORCE)   # 默认 STATIC
+set(XH_OS_LIB_TYPE "OBJECT" CACHE STRING "" FORCE)   # 默认 STATIC
 ```
 
 - `STATIC`：常规静态库，链接即可。
 - `OBJECT`：对象库，与 CubeMX 生成的 `STM32_Drivers` / `FreeRTOS` 风格一致，`--gc-sections` 逐对象生效。
 
-两种方式对使用方代码零差别，都是 `target_link_libraries(app PRIVATE xhiber_base_all)`。
+两种方式对使用方代码零差别，都是 `target_link_libraries(app PRIVATE xhiber_os)`。
 
 ## 5. 工具链要求
 

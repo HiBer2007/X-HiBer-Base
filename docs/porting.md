@@ -26,9 +26,9 @@ src/os/<backend>/xh_os_<backend>.c
 在 `CMakeLists.txt` 的后端选择块中加一个分支：
 
 ```cmake
-elseif(XH_BASE_OS STREQUAL "zephyr")
+elseif(XH_OS_BACKEND STREQUAL "zephyr")
     set(XH_OS_BACKEND_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/src/os/zephyr/xh_os_zephyr.c)
-    set(XH_OS_BACKEND_TARGET xhiber_base_os_zephyr)
+    set(XH_OS_BACKEND_TARGET xhiber_os_bsp)
 ```
 
 `XH_OS_Style` 枚举需要同步增加一个成员（`xh_os.h`）。
@@ -54,7 +54,7 @@ native = (priority - 1) * (native_max - 1) / 47
 
 ## 5. 自检清单
 
-- [ ] `XH_OS_GetStyle` 返回值与 `XH_BASE_OS` 一致
+- [ ] `XH_OS_GetStyle` 返回值与 `XH_OS_BACKEND` 一致
 - [ ] 调度器启动前后（`XH_OS_IsRunning` 为 false / true）都不崩溃
 - [ ] ISR 内 `XH_OS_SemPostFromISR` 能唤醒等待线程
 - [ ] `XH_OS_WAIT_FOREVER` 不会被当成 0 超时

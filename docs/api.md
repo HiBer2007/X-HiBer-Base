@@ -108,7 +108,7 @@ Channel *c = list.PopFront();
 
 ## OS 子系统 `xh_os.h`
 
-后端由链接的 `xhiber_base_os_*` 库决定，接口完全一致。
+后端由链接的 `xhiber_os_bsp_*` 库决定，接口完全一致。
 
 ### 初始化与查询
 

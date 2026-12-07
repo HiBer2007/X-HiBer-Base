@@ -4,8 +4,8 @@
 
 | 名称 | 默认 | 说明 |
 | --- | --- | --- |
-| `XH_BASE_OS`（CMake） | `cmsis_v2` | OS 后端：`none` / `cmsis_v1` / `cmsis_v2` |
-| `XH_BASE_LIB_TYPE`（CMake） | `STATIC` | 库类型：`STATIC` / `OBJECT` |
+| `XH_OS_BACKEND`（CMake） | `cmsis_v2` | OS 后端：`none` / `cmsis_v1` / `cmsis_v2` |
+| `XH_OS_LIB_TYPE`（CMake） | `STATIC` | 库类型：`STATIC` / `OBJECT` |
 | `XH_ASSERT_ENABLE` | Debug 时 1 | 关闭后 `XH_ASSERT` 零开销 |
 | `XH_REQUIRE_ENABLE` | 1 | 设为 0 后 `XH_REQUIRE` 也零开销 |
 | `XH_DEBUG` / `DEBUG` | 未定义 | 任一定义则默认打开 `XH_ASSERT` |
