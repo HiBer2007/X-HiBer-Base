@@ -139,6 +139,12 @@ XH_Status XH_OS_BSP_ThreadCreate(const XH_OS_ThreadCfg *cfg,
         void *stack = XH_OS_v1_AllocThreadStack(cfg->stack_size);
         if (stack != nullptr) {
           attr.stack_mem = (uint32_t *)stack;
+          /* CMSIS-RTOS2 的 osThreadNew 只有在同时提供 cb_mem/cb_size 时
+             才走静态创建路径；只给 stack_mem 会直接返回 NULL（线程根本建不起来）。
+             这里给一个足够大的静态控制块。 */
+          static uint32_t s_ccm_cb[64]; /* 256 B，足够容纳 osThread_t */
+          attr.cb_mem = s_ccm_cb;
+          attr.cb_size = sizeof(s_ccm_cb);
         }
       }
     }
