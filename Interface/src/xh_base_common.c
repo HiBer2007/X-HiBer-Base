@@ -61,7 +61,7 @@ XH_WEAK void XH_Base_AssertFailed(const char *file, int line, const char *expr)
  * 默认线程栈供给钩子：返回 nullptr 表示交给 RTOS 自行分配。
  * CCM 库或应用可提供同名强符号，把线程栈放到 CCM。
  */
-XH_WEAK void *XH_OS_AllocThreadStack(uint32_t size)
+XH_WEAK void *XH_OS_v1_AllocThreadStack(uint32_t size)
 {
   (void)size;
   return nullptr;
