@@ -136,7 +136,7 @@ XH_Status XH_OS_BSP_ThreadCreate(const XH_OS_ThreadCfg *cfg,
     if (cfg->stack_size != 0u) {
       attr.stack_size = cfg->stack_size;
       if (cfg->stack_in_ccm) {
-        void *stack = XH_OS_AllocThreadStack(cfg->stack_size);
+        void *stack = XH_OS_v1_AllocThreadStack(cfg->stack_size);
         if (stack != nullptr) {
           attr.stack_mem = (uint32_t *)stack;
         }
