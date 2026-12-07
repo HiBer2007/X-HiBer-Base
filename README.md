@@ -5,66 +5,105 @@
 
 `X-HiBer-CAN` / `CANP` / `UART` / `CANStream` 只是它的使用者之一，不是它的前提。
 
+## 接口分层
+
+```
+xh_os.hpp    XH::OS::v1::{System, Time, Critical, Thread, Semaphore, Mutex}   ← 权威接口
+xh_os.h      XH_OS_v1_*                                                       ← C 兼容层，只转调
+xh_os_bsp.h  XH_OS_BSP_*                                                      ← 后端原语（内部）
+```
+
+- **C++ 是默认接口**：`v1` 是 `inline namespace`，所以 `XH::OS::Thread` 与 `XH::OS::v1::Thread` 等价；
+  将来加 `v2` 时把 `inline` 从 v1 移到 v2 即可切换默认版本，用户代码零改动。
+- **C 兼容层**：C 没有命名空间，符号里带版本段（`XH_OS_v1_Init`），避免跨组件冲撞。
+- 头文件命名：`.h` = C 接口，`.hpp` = C++ 默认接口。
+
 ## 特性
 
-- **OS 子系统可替换**：同一套 `xh_os.h` 接口，链接 `xhiber_os_bsp` / `xhiber_os_bsp` / `xhiber_os_bsp` 三者之一即可，业务代码零改动（与 STM32 HAL 的多实现方式一致）。裸机工程用 `none` 后端同样可用。
-- **无锁 SPSC 环形缓冲**：索引回绕用掩码，生产/消费各占一端；提供零拷贝连续区间指针，直接对接 DMA。中断与线程之间传递字节流无需关中断。
+- **OS 后端可替换**：同一套接口，编译时选 `cmsis_v2` / `cmsis_v1` / `none` 之一，
+  业务代码零改动（与 STM32 HAL 的多实现方式一致）。裸机工程用 `none` 同样可用。
+- **软依赖 CCM**：线程栈可要求放进 CCM（`stack_in_ccm`），由 CCM 库提供 `XH_OS_v1_AllocThreadStack`；
+  **没有 CCM 库或池已满时自动退回 RTOS 堆**，OS 照常工作。
+- **无锁 SPSC 环形缓冲**：索引回绕用掩码，生产/消费各占一端；提供零拷贝连续区间指针，直接对接 DMA。
 - **侵入式链表**：节点内嵌在业务对象里，增删 O(1)，零内存分配。
-- **少宏、强类型**：状态码/优先级/风格都是带固定底层类型的枚举（C23 `enum E : int32_t`，C++ 同语法），仅保留编译器属性与断言这类无法替代的宏。
-- **C ABI**：核心接口全部是 C 函数，C 工程可直接调用；C++ 工程额外获得类型安全的模板视图。
+- **少宏、强类型**：状态码/优先级/风格都是带固定底层类型的枚举（C23 `enum E : int32_t`）。
 - 无虚函数、无异常、无 RTTI、不做动态内存分配。
 
 ## 快速开始
 
 ```cmake
-# CMakeLists.txt
 set(XH_OS_BACKEND "cmsis_v2" CACHE STRING "" FORCE)   # none | cmsis_v1 | cmsis_v2
+set(XH_OS_LIB_TYPE "STATIC" CACHE STRING "" FORCE)    # STATIC | OBJECT
 add_subdirectory(submodules/X-HiBer-OS)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE xhiber_os)
 ```
 
-```c
-#include "xh_base.h"
+目标一览：
 
-static uint8_t s_rx_mem[256];
-static XH_Base_ByteRing s_rx;
+| 目标 | 内容 |
+| --- | --- |
+| `xhiber_os_interface` | 状态码 / 环形缓冲 / 链表 / 接口声明，与 OS 无关 |
+| `xhiber_os_bsp` | 按 `XH_OS_BACKEND` 选后端实现 |
+| `xhiber_os` | **聚合入口**（固定 STATIC），业务与其余库只链接它 |
 
-void App_Init(void)
-{
-  XH_OS_Config os_cfg = { .tick_fn = HAL_GetTick };
-  XH_OS_Init(&os_cfg);
-  XH_Base_ByteRingInit(&s_rx, s_rx_mem, sizeof(s_rx_mem));
-}
-
-/* ISR 里收字节 */
-void App_RxIsr(const uint8_t *data, uint32_t len)
-{
-  XH_Base_ByteRingWrite(&s_rx, data, len);
-}
-```
-
-C++ 侧：
+### C++（默认）
 
 ```cpp
-#include "xh_base.hpp"
+#include "xh_os.hpp"
 
-XH_Base_StaticByteRing<512> rx_ring;   // 缓冲内嵌，可整体放进 CCM
+XH::OS::System::Init(nullptr);            // RTOS 启动前
+
+XH::OS::Thread th;
+th.Create("worker", Worker, nullptr, 2048u, XH_OS_PRIO_NORMAL);
+
+XH::OS::Semaphore sem;
+sem.Create(0u, 1u);
+sem.Wait(XH_OS_WAIT_FOREVER);
+
+{
+  XH::OS::Critical::Guard g;              // RAII 临界区（仅任务上下文）
+  /* 临界区代码 */
+}
+
+uint32_t now = XH::OS::Time::Millis();
 ```
+
+### C 兼容层
+
+```c
+#include "xh_os.h"
+
+XH_OS_v1_Init(NULL);
+uint32_t now = XH_OS_v1_TickGet();
+```
+
+## 已验证
+
+| 项 | 结果 |
+| --- | --- |
+| `cmsis_v2` 后端 | `os_style=2`，线程/信号量自检 `failures=0` |
+| `cmsis_v1` 后端 | `os_style=1`，CAN/CANP/CANStream 全部正常 |
+| `none` 后端 | 编译通过（裸机轮询语义） |
+| C++ 权威接口 | 板上自检 `CPPAPI=0xfd`（7 项全过） |
+| CCM 线程栈 | 栈地址 `0x10000d48`（在 CCM 内）；CCM 池满时自动降级到 RTOS 堆 |
+| 库型 | STATIC 与 OBJECT 两种均编译链接通过 |
+
+## 注意
+
+- `XH_OS_CriticalEnter/Exit` 落到 `taskENTER_CRITICAL` 语义，**只能在任务上下文调用**，
+  不要在中断里用（会让系统整体失步）。
+- 提供 `stack_mem` 给 `osThreadNew` 时必须同时提供 `cb_mem`/`cb_size`，否则 CMSIS-RTOS2
+  会直接返回 NULL（本库已处理）。
 
 ## 文档
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/quickstart.md](docs/quickstart.md) | 5 分钟接入，三种 OS 环境的最小示例 |
-| [docs/integration.md](docs/integration.md) | submodule / CMake 集成，库类型与后端选择 |
-| [docs/api.md](docs/api.md) | 状态码、环形缓冲、链表、OS 接口速查 |
-| [docs/config.md](docs/config.md) | 编译选项、内存与中断约束、已知限制 |
-| [docs/porting.md](docs/porting.md) | 新增 OS 后端（例如 Zephyr / RT-Thread）的步骤 |
-| [docs/porting.md](docs/porting.md) | 新增 OS 后端（例如 Zephyr / RT-Thread）的步骤 |
-
-## 版本
-
-当前 `0.1.0`。接口在 `0.x` 期间可能微调，`1.0.0` 起保证 ABI 稳定。
+| [docs/quickstart.md](docs/quickstart.md) | 最小可用示例 |
+| [docs/api.md](docs/api.md) | 状态码、环形缓冲、链表、OS 接口 |
+| [docs/config.md](docs/config.md) | CMake 选项、内存与栈配置 |
+| [docs/integration.md](docs/integration.md) | 以 submodule 集成、库型选择 |
+| [docs/porting.md](docs/porting.md) | 移植到新 OS / 新芯片 |
 
 ## 许可
 
