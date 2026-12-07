@@ -29,6 +29,42 @@ xh_os_bsp.h  XH_OS_BSP_*                                                      �
 - **少宏、强类型**：状态码/优先级/风格都是带固定底层类型的枚举（C23 `enum E : int32_t`）。
 - 无虚函数、无异常、无 RTTI、不做动态内存分配。
 
+## OS 后端（可选依赖）
+
+| `XH_OS_BACKEND` | 依赖 | 说明 |
+| --- | --- | --- |
+| `cmsis_v2`（默认） | 宿主工程的 CMSIS-RTOS V2 + FreeRTOS | 生产用 |
+| `cmsis_v1` | 宿主工程的 CMSIS-RTOS V1 语义（本项目直接落原生 FreeRTOS） | 兼容老工程 |
+| `none` | 无 | 裸机轮询 |
+| `libxr` | **可选**：LibXR（XRobot 框架） | 线程/信号量/互斥量全走 `LibXR::Thread` / `Semaphore` / `Mutex` |
+
+**LibXR 是可选依赖**：不选这个后端时，构建过程完全不涉及 LibXR，其余五个库也不会依赖它。
+启用它需要显式传入 LibXR 的位置，并且 **LibXR 必须在 X-HiBer-OS 之前 `add_subdirectory`**：
+
+```cmake
+set(LIBXR_SYSTEM "freertos" CACHE STRING "" FORCE)   # 与目标平台一致
+set(LIBXR_DRIVER "st" CACHE STRING "" FORCE)
+set(LIBXR_NO_EIGEN ON CACHE BOOL "" FORCE)
+add_subdirectory(<path>/libxr libxr)
+target_link_libraries(xr PUBLIC stm32cubemx)          # LibXR 的 ST 驱动需要 main.h/FreeRTOS.h
+
+set(XH_OS_BACKEND "libxr" CACHE STRING "" FORCE)
+set(XH_LIBXR_DIR "<path>/libxr" CACHE PATH "" FORCE)
+add_subdirectory(submodules/X-HiBer-OS)
+```
+
+缺少 `XH_LIBXR_DIR` 或 LibXR 目标不存在时，配置阶段会给出明确报错，不会留下难懂的编译错误。
+
+`libxr` 后端与 CMSIS 后端的已知差异：
+
+- `stack_in_ccm` **不生效**（LibXR 的 `Thread::Create` 固定用 `xTaskCreate` 动态创建）；
+- 计数信号量上限恒为 `UINT32_MAX`（LibXR 的语义）；
+- 有限超时的互斥加锁用 `TryLock` + 1 ms 让出 CPU 轮询实现（LibXR 的 `Lock()` 没有超时参数）；
+- 需要 `configTICK_RATE_HZ == 1000`（LibXR 的要求）。
+
+实测（RM C 板B）：`os_style=3`，CAN / CANP / CANStream 全部正常运行，`pkt=150/150`、
+`cs=0/150/1800`、`csdrop=0`、`crdrop=0`。
+
 ## 快速开始
 
 ```cmake
