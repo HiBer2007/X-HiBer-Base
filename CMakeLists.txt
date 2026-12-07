@@ -102,6 +102,15 @@ endif()
 add_library(xhiber_os ${XH_OS_LIB_TYPE} ${CMAKE_CURRENT_SOURCE_DIR}/Interface/src/xh_os.cpp)
 add_library(XH::os ALIAS xhiber_os)
 target_link_libraries(xhiber_os PUBLIC xhiber_os_interface xhiber_os_bsp)
+
+# OBJECT 库没有链接步骤，依赖者的目标文件不会自动带过来；
+# 显式把两个模块的目标文件塞进聚合库，保证 OBJECT 模式下也能解析 XH_OS_BSP_*。
+if(XH_OS_LIB_TYPE STREQUAL "OBJECT")
+    target_sources(xhiber_os PRIVATE
+        $<TARGET_OBJECTS:xhiber_os_interface>
+        $<TARGET_OBJECTS:xhiber_os_bsp>
+    )
+endif()
 set_target_properties(xhiber_os PROPERTIES ${XH_OS_COMMON_PROPS})
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(xhiber_os PRIVATE -Wall -Wextra)
