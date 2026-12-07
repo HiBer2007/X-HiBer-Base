@@ -36,7 +36,7 @@ typedef enum XH_OS_Style : int32_t {
 } XH_OS_Style;
 
 /** @brief 查询后端风格（由后端库实现）。 */
-XH_OS_Style XH_OS_GetStyle(void);
+XH_OS_Style XH_OS_v1_GetStyle(void);
 
 /**
  * @brief 线程优先级，数值与 CMSIS-RTOS 对齐（Idle=1 … Realtime=48）。
@@ -81,7 +81,7 @@ typedef void (*XH_OS_ThreadFn)(void *arg);
 typedef struct XH_OS_Config {
   /**
    * @brief 毫秒级 tick 源，仅 NONE 后端使用（CMSIS 后端忽略）。
-   *        典型实现：HAL_GetTick。为 nullptr 时 XH_OS_TickGet 恒返回 0。
+   *        典型实现：HAL_GetTick。为 nullptr 时 XH_OS_v1_TickGet 恒返回 0。
    */
   uint32_t (*tick_fn)(void);
 } XH_OS_Config;
@@ -90,34 +90,34 @@ typedef struct XH_OS_Config {
  * @brief 初始化 OS 抽象层。
  * @note  在 RTOS 启动前调用一次；可重复调用（幂等）。
  */
-XH_Status XH_OS_Init(const XH_OS_Config *cfg);
+XH_Status XH_OS_v1_Init(const XH_OS_Config *cfg);
 
 /** @brief 调度器是否已运行。 */
-bool XH_OS_IsRunning(void);
+bool XH_OS_v1_IsRunning(void);
 
 /* ------------------------------------------------------------------------- */
 /* 时间                                                                      */
 /* ------------------------------------------------------------------------- */
 /** @brief 毫秒计数。 */
-uint32_t XH_OS_TickGet(void);
+uint32_t XH_OS_v1_TickGet(void);
 
 /** @brief 毫秒延时。NONE 后端：基于 tick_fn 忙等；无 tick 源时立即返回。 */
-void XH_OS_Delay(uint32_t ms);
+void XH_OS_v1_Delay(uint32_t ms);
 
 /** @brief 让出 CPU。NONE 后端为空操作。 */
-void XH_OS_Yield(void);
+void XH_OS_v1_Yield(void);
 
 /* ------------------------------------------------------------------------- */
 /* 临界区                                                                    */
 /* ------------------------------------------------------------------------- */
 /**
  * @brief 进入临界区（保存并屏蔽中断），线程与 ISR 均可调用。
- * @return 令牌，必须原样传给 XH_OS_CriticalExit。
+ * @return 令牌，必须原样传给 XH_OS_v1_CriticalExit。
  * @warning 临界区内禁止阻塞调用；单次应保持在几十微秒以内，
  *          否则会推迟 SysTick 造成 tick 丢失（见 docs/config.md）。
  */
-uint32_t XH_OS_CriticalEnter(void);
-void XH_OS_CriticalExit(uint32_t token);
+uint32_t XH_OS_v1_CriticalEnter(void);
+void XH_OS_v1_CriticalExit(uint32_t token);
 
 /* ------------------------------------------------------------------------- */
 /* 线程                                                                      */
@@ -126,7 +126,7 @@ typedef struct XH_OS_ThreadCfg {
   const char *name;      /**< 调试用名字，可为 nullptr */
   uint32_t stack_size;   /**< 栈字节数；0 表示使用后端默认值 */
   XH_OS_Priority priority;
-  bool stack_in_ccm;     /**< 仅 CMSIS_V2 且应用提供 XH_OS_AllocThreadStack 时生效 */
+  bool stack_in_ccm;     /**< 仅 CMSIS_V2 且应用提供 XH_OS_v1_AllocThreadStack 时生效 */
 } XH_OS_ThreadCfg;
 
 /**
@@ -137,16 +137,16 @@ typedef struct XH_OS_ThreadCfg {
  * @param out 成功时写入线程句柄，可为 nullptr
  * @return XH_STATUS_OK / XH_STATUS_NOT_SUPPORT（NONE 后端）/ 其他错误
  */
-XH_Status XH_OS_ThreadCreate(const XH_OS_ThreadCfg *cfg,
+XH_Status XH_OS_v1_ThreadCreate(const XH_OS_ThreadCfg *cfg,
                              XH_OS_ThreadFn fn,
                              void *arg,
                              XH_OS_Thread *out);
 
 /** @brief 终止线程（含自身）。 */
-XH_Status XH_OS_ThreadTerminate(XH_OS_Thread thread);
+XH_Status XH_OS_v1_ThreadTerminate(XH_OS_Thread thread);
 
 /** @brief 当前线程句柄；NONE 后端返回 nullptr。 */
-XH_OS_Thread XH_OS_ThreadSelf(void);
+XH_OS_Thread XH_OS_v1_ThreadSelf(void);
 
 /* ------------------------------------------------------------------------- */
 /* 计数信号量                                                                */
@@ -156,37 +156,37 @@ XH_OS_Thread XH_OS_ThreadSelf(void);
  * @param initial 初值
  * @param max     上限（0 表示上限 = initial + 1，用于二值信号量习惯用法）
  */
-XH_OS_Sem XH_OS_SemCreate(uint32_t initial, uint32_t max);
+XH_OS_Sem XH_OS_v1_SemCreate(uint32_t initial, uint32_t max);
 
 /**
  * @brief 等待信号量。
  * @return OK / TIMEOUT / STATE_ERR
  * @note NONE 后端：非阻塞，计数为 0 时立刻返回 XH_STATUS_TIMEOUT。
  */
-XH_Status XH_OS_SemWait(XH_OS_Sem sem, uint32_t timeout_ms);
+XH_Status XH_OS_v1_SemWait(XH_OS_Sem sem, uint32_t timeout_ms);
 
 /** @brief 释放信号量（线程上下文）。 */
-XH_Status XH_OS_SemPost(XH_OS_Sem sem);
+XH_Status XH_OS_v1_SemPost(XH_OS_Sem sem);
 
 /**
  * @brief 释放信号量（ISR 上下文）。
  * @param woken 可为 nullptr；非 nullptr 时写入"是否需要上下文切换"
  * @note CMSIS_V2 后端内部由 CMSIS 处理 ISR 语义，*woken 恒写 false。
  */
-XH_Status XH_OS_SemPostFromISR(XH_OS_Sem sem, bool *woken);
+XH_Status XH_OS_v1_SemPostFromISR(XH_OS_Sem sem, bool *woken);
 
 /** @brief 查询当前计数（调试/统计用）。 */
-uint32_t XH_OS_SemGetCount(XH_OS_Sem sem);
+uint32_t XH_OS_v1_SemGetCount(XH_OS_Sem sem);
 
-void XH_OS_SemDelete(XH_OS_Sem sem);
+void XH_OS_v1_SemDelete(XH_OS_Sem sem);
 
 /* ------------------------------------------------------------------------- */
 /* 互斥量（后端支持时带优先级继承）                                          */
 /* ------------------------------------------------------------------------- */
-XH_OS_Mutex XH_OS_MutexCreate(void);
-XH_Status XH_OS_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms);
-XH_Status XH_OS_MutexUnlock(XH_OS_Mutex mutex);
-void XH_OS_MutexDelete(XH_OS_Mutex mutex);
+XH_OS_Mutex XH_OS_v1_MutexCreate(void);
+XH_Status XH_OS_v1_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms);
+XH_Status XH_OS_v1_MutexUnlock(XH_OS_Mutex mutex);
+void XH_OS_v1_MutexDelete(XH_OS_Mutex mutex);
 
 /* ------------------------------------------------------------------------- */
 /* 线程栈供给钩子（由应用或 CCM 库提供，弱符号默认返回 nullptr）              */
@@ -196,7 +196,7 @@ void XH_OS_MutexDelete(XH_OS_Mutex mutex);
  * @return 内存指针；返回 nullptr 表示交给 RTOS 自行分配。
  * @note  若返回非 nullptr，生命周期必须覆盖线程全程；由应用负责释放。
  */
-void *XH_OS_AllocThreadStack(uint32_t size);
+void *XH_OS_v1_AllocThreadStack(uint32_t size);
 
 #ifdef __cplusplus
 } /* extern "C" */

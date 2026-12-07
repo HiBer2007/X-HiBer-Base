@@ -159,47 +159,47 @@ bool System::IsRunning()
 // ===========================================================================
 extern "C" {
 
-XH_OS_Style XH_OS_GetStyle(void)
+XH_OS_Style XH_OS_v1_GetStyle(void)
 {
   return XH::OS::System::Style();
 }
 
-XH_Status XH_OS_Init(const XH_OS_Config *cfg)
+XH_Status XH_OS_v1_Init(const XH_OS_Config *cfg)
 {
   return XH::OS::System::Init(cfg);
 }
 
-bool XH_OS_IsRunning(void)
+bool XH_OS_v1_IsRunning(void)
 {
   return XH::OS::System::IsRunning();
 }
 
-uint32_t XH_OS_TickGet(void)
+uint32_t XH_OS_v1_TickGet(void)
 {
   return XH::OS::Time::Millis();
 }
 
-void XH_OS_Delay(uint32_t ms)
+void XH_OS_v1_Delay(uint32_t ms)
 {
   XH::OS::Time::Delay(ms);
 }
 
-void XH_OS_Yield(void)
+void XH_OS_v1_Yield(void)
 {
   XH::OS::Time::Yield();
 }
 
-uint32_t XH_OS_CriticalEnter(void)
+uint32_t XH_OS_v1_CriticalEnter(void)
 {
   return XH::OS::Critical::Enter();
 }
 
-void XH_OS_CriticalExit(uint32_t token)
+void XH_OS_v1_CriticalExit(uint32_t token)
 {
   XH::OS::Critical::Exit(token);
 }
 
-XH_Status XH_OS_ThreadCreate(const XH_OS_ThreadCfg *cfg, XH_OS_ThreadFn fn, void *arg,
+XH_Status XH_OS_v1_ThreadCreate(const XH_OS_ThreadCfg *cfg, XH_OS_ThreadFn fn, void *arg,
                              XH_OS_Thread *out)
 {
   const XH_OS_ThreadCfg def = {nullptr, 0u, XH_OS_PRIO_NORMAL, false};
@@ -215,64 +215,64 @@ XH_Status XH_OS_ThreadCreate(const XH_OS_ThreadCfg *cfg, XH_OS_ThreadFn fn, void
   return st;
 }
 
-XH_Status XH_OS_ThreadTerminate(XH_OS_Thread thread)
+XH_Status XH_OS_v1_ThreadTerminate(XH_OS_Thread thread)
 {
   return XH::OS::Thread(thread).Terminate();
 }
 
-XH_OS_Thread XH_OS_ThreadSelf(void)
+XH_OS_Thread XH_OS_v1_ThreadSelf(void)
 {
   return XH::OS::Thread::Self().Handle();
 }
 
-XH_OS_Sem XH_OS_SemCreate(uint32_t initial, uint32_t max)
+XH_OS_Sem XH_OS_v1_SemCreate(uint32_t initial, uint32_t max)
 {
   XH::OS::Semaphore sem;
   return (sem.Create(initial, max) == XH_STATUS_OK) ? sem.Handle() : nullptr;
 }
 
-XH_Status XH_OS_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
+XH_Status XH_OS_v1_SemWait(XH_OS_Sem sem, uint32_t timeout_ms)
 {
   return XH::OS::Semaphore(sem).Wait(timeout_ms);
 }
 
-XH_Status XH_OS_SemPost(XH_OS_Sem sem)
+XH_Status XH_OS_v1_SemPost(XH_OS_Sem sem)
 {
   return XH::OS::Semaphore(sem).Post();
 }
 
-XH_Status XH_OS_SemPostFromISR(XH_OS_Sem sem, bool *woken)
+XH_Status XH_OS_v1_SemPostFromISR(XH_OS_Sem sem, bool *woken)
 {
   return XH::OS::Semaphore(sem).PostFromISR(woken);
 }
 
-uint32_t XH_OS_SemGetCount(XH_OS_Sem sem)
+uint32_t XH_OS_v1_SemGetCount(XH_OS_Sem sem)
 {
   return XH::OS::Semaphore(sem).Count();
 }
 
-void XH_OS_SemDelete(XH_OS_Sem sem)
+void XH_OS_v1_SemDelete(XH_OS_Sem sem)
 {
   XH::OS::Semaphore(sem).Delete();
 }
 
-XH_OS_Mutex XH_OS_MutexCreate(void)
+XH_OS_Mutex XH_OS_v1_MutexCreate(void)
 {
   XH::OS::Mutex mutex;
   return (mutex.Create() == XH_STATUS_OK) ? mutex.Handle() : nullptr;
 }
 
-XH_Status XH_OS_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
+XH_Status XH_OS_v1_MutexLock(XH_OS_Mutex mutex, uint32_t timeout_ms)
 {
   return XH::OS::Mutex(mutex).Lock(timeout_ms);
 }
 
-XH_Status XH_OS_MutexUnlock(XH_OS_Mutex mutex)
+XH_Status XH_OS_v1_MutexUnlock(XH_OS_Mutex mutex)
 {
   return XH::OS::Mutex(mutex).Unlock();
 }
 
-void XH_OS_MutexDelete(XH_OS_Mutex mutex)
+void XH_OS_v1_MutexDelete(XH_OS_Mutex mutex)
 {
   XH::OS::Mutex(mutex).Delete();
 }
