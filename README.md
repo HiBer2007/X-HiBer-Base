@@ -220,6 +220,20 @@ none 后端用静态池实现信号量与互斥量，超出即创建失败（返
 - 调度器未启动时，cmsis_v1 / cmsis_v2 / libxr 后端的 `Delay` 静默返回（不阻塞、也不报错）；此阶段如需阻塞延时请使用宿主工程的 `HAL_Delay` 或轮询 `TickGet`。
 - `XH_OS_WAIT_FOREVER`（0xFFFFFFFF）表示永久等待；none 后端一律按非阻塞处理。
 
+## 性能与资源开销
+
+以下数值在 STM32F407 @168 MHz、`-Os` 优化、DWT 周期计数（`XH_OS_v1_CycleCount`）、每项 512 轮取 min/avg 的条件下测得；链接期占用取自真实固件 Release 映像的逐库统计。
+
+| 操作 | 最小 | 平均 | 折算 |
+| --- | --- | --- | --- |
+| `TickGet` | 47 周期 | 47 | ≈0.28 µs |
+| `CycleCount` | 52 | 52 | ≈0.31 µs |
+| `XH_IrqSave` + `XH_IrqRestore` 成对 | 30 | 30 | ≈0.18 µs |
+| `ByteRing` 16 B 写+读 | 455 | 502 | ≈2.7 µs |
+| `List` 插入+摘除 | 132 | 150 | ≈0.79 µs |
+
+资源：FLASH 1331 B / SRAM 521 B（`-Os` 实测固件映像）。
+
 ## 版本
 
 - 库版本 **0.1.0**：CMake `project(X-HiBer-OS VERSION 0.1.0)`，运行时 `XH_Base_Version()` 返回 `"0.1.0"`。
