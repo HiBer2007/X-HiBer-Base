@@ -2,6 +2,8 @@
  * @file    xh_os_libxr.cpp
  * @brief   X-HiBer OS 子系统 —— LibXR 后端（LibXR / XRobot 框架）。
  *
+ * SPDX-License-Identifier: LGPL-3.0-or-later
+ *
  * 设计：
  *   - 线程 / 信号量 / 互斥量全部落到 `LibXR::Thread` / `LibXR::Semaphore` / `LibXR::Mutex`；
  *   - 时间基准优先用应用提供的 `cfg->tick_fn`（典型是 HAL_GetTick），否则退到
@@ -27,6 +29,24 @@
 #include "mutex.hpp"
 #include "semaphore.hpp"
 #include "thread.hpp"
+
+/* 周期计数优先走 DWT（与 cmsis 后端一致），但仅在编译环境确实提供
+   CMSIS 设备头时启用：LibXR 的 freertos 适配层经 FreeRTOS.h 引入
+   FreeRTOSConfig.h，CubeMX 工程惯例在其中定义 CMSIS_device_header 宏。
+   取不到该宏时按契约退化为 tick_fn 的微秒计数 —— 刻意不使用
+   LibXR::Thread::GetTime()（LibXR Timebase），避免把框架内部时基约束
+   （configTICK_RATE_HZ == 1000 等）扩散到周期计数路径。 */
+#ifdef CMSIS_device_header
+#include CMSIS_device_header
+#endif
+
+#if defined(CMSIS_device_header) &&                                       \
+    (defined(__ARM_ARCH_7M__) || defined(__ARM_ARCH_7EM__) ||             \
+     defined(__ARM_ARCH_8M_MAIN__))
+#define XH_OS_LIBXR_DWT 1
+#else
+#define XH_OS_LIBXR_DWT 0
+#endif
 
 namespace
 {
@@ -65,6 +85,20 @@ XH_Status XhFromLibXr(LibXR::ErrorCode ec)
 /* 应用提供的毫秒 tick；为空时退回 LibXR Timebase。 */
 uint32_t (*g_tick_fn)(void) = nullptr;
 bool g_inited = false;
+
+#if XH_OS_LIBXR_DWT
+/* DWT 使能幂等标志：DEMCR.TRCENA / DWT.CYCCNTENA 只置位一次。 */
+volatile bool g_dwt_enabled = false;
+
+void XhDwtEnableOnce()
+{
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0u;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+}
+
+uint32_t XhDwtRead() { return DWT->CYCCNT; }
+#endif
 
 }  // namespace
 
@@ -142,6 +176,49 @@ void XH_OS_BSP_Yield(void)
   if (XH_OS_BSP_IsRunning()) {
     LibXR::Thread::Yield();
   }
+}
+
+/* ------------------------------------------------------------------------- */
+/* 周期计数：DWT 优先（有 CMSIS 设备头），否则 tick_fn 微秒退化                */
+/* ------------------------------------------------------------------------- */
+uint32_t XH_OS_BSP_CycleCount(void)
+{
+#if XH_OS_LIBXR_DWT
+  if (!g_dwt_enabled) {
+    /* 首次调用才使能；XH_IrqSave 在线程与 ISR 内语义一致，
+       双重检查保证并发首个调用也只执行一次使能动作。 */
+    const uint32_t token = XH_IrqSave();
+    if (!g_dwt_enabled) {
+      XhDwtEnableOnce();
+      g_dwt_enabled = true;
+    }
+    XH_IrqRestore(token);
+  }
+  return XhDwtRead();
+#else
+  /* 退化模式：只用应用提供的 tick_fn（毫秒），不依赖 LibXR Timebase；
+     无 tick 源时恒返回 0（与 CyclesPerUs 返回 0 对应）。 */
+  return (g_tick_fn != nullptr) ? (g_tick_fn() * 1000u) : 0u;
+#endif
+}
+
+uint32_t XH_OS_BSP_CyclesPerUs(void)
+{
+#if XH_OS_LIBXR_DWT
+  /* 首次读到有效 SystemCoreClock 时计算并固定（只修正一次）；
+     SystemCoreClock 为 0（时钟尚未初始化）期间安全返回 1。 */
+  static uint32_t s_cycles_per_us = 0u;
+  if (s_cycles_per_us == 0u) {
+    const uint32_t mhz = SystemCoreClock / 1000000u;
+    if (mhz != 0u) {
+      s_cycles_per_us = mhz;
+    }
+  }
+  return (s_cycles_per_us != 0u) ? s_cycles_per_us : 1u;
+#else
+  /* 退化模式计数单位已是微秒；完全无时间基准返回 0，调用方必须判 0。 */
+  return (g_tick_fn != nullptr) ? 1u : 0u;
+#endif
 }
 
 uint32_t XH_OS_BSP_CriticalEnter(void)

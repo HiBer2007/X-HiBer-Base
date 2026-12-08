@@ -2,6 +2,8 @@
  * @file    xh_os_cmsis_v1.c
  * @brief   X-HiBer OS 子系统 —— CMSIS-RTOS V1 语义后端（直接落 FreeRTOS 内核）。
  *
+ * SPDX-License-Identifier: LGPL-3.0-or-later
+ *
  * 为什么不用 osThreadCreate 等 V1 API：
  *   CubeMX 生成的 CMSIS_V1 工程会链接 cmsis_os.c，但 CMSIS_V2 工程里
  *   cmsis_os.h 只是给旧代码用的兼容声明、没有对应实现。直接调用 FreeRTOS
@@ -17,6 +19,15 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
+
+/* DWT 周期计数需要 CMSIS 设备头（DWT / CoreDebug / SystemCoreClock）。
+   CubeMX 工程惯例把 CMSIS_device_header 宏定义在 FreeRTOSConfig.h
+   （上方 FreeRTOS.h 已把它引入），其他工程可用同名编译宏指定；
+   取不到该宏时按 ARMv7-M 架构固定地址直访（DWT/DEMCR 是内核架构寄存器，
+   与厂商无关），SystemCoreClock 用 CMSIS 标准声明兜底。 */
+#ifdef CMSIS_device_header
+#include CMSIS_device_header
+#endif
 
 /* ------------------------------------------------------------------------- */
 /* 句柄互转                                                                  */
@@ -94,6 +105,96 @@ void XH_OS_BSP_Yield(void)
   if (XH_OS_BSP_IsRunning()) {
     taskYIELD();
   }
+}
+
+/* ------------------------------------------------------------------------- */
+/* 周期计数（DWT CYCCNT）                                                     */
+/* ------------------------------------------------------------------------- */
+/*
+ * DWT CYCCNT 存在于 ARMv7-M（Cortex-M3/M4/M7）与 ARMv8-M Mainline；
+ * Cortex-M0/M0+ 及非 ARM 环境没有该计数器，按公开 API 契约退化为微秒计数。
+ * __ARM_ARCH_xM__ 由目标编译器预定义（armclang / GCC），无需任何头文件。
+ */
+#if defined(__ARM_ARCH_7M__) || defined(__ARM_ARCH_7EM__) || \
+    defined(__ARM_ARCH_8M_MAIN__)
+#define XH_OS_DWT_CYCCNT 1
+
+#if !defined(CMSIS_device_header)
+/* 无设备头：按 ARMv7-M 架构地址直访（与 CMSIS 的 DWT/CoreDebug 完全同址）。 */
+#define XH_OS_DWT_CTRL_REG (*(volatile uint32_t *)0xE0001000u)
+#define XH_OS_DWT_CYCCNT_REG (*(volatile uint32_t *)0xE0001004u)
+#define XH_OS_DEMCR_REG (*(volatile uint32_t *)0xE000EDFCu)
+#define XH_OS_DWT_CYCCNTENA (1u << 0)
+#define XH_OS_DEMCR_TRCENA (1u << 24)
+/* CMSIS 标准符号，由 system_<device>.c 定义，不依赖设备头声明。 */
+extern uint32_t SystemCoreClock;
+#endif
+
+/** @brief 幂等使能标志：DEMCR.TRCENA / DWT.CYCCNTENA 只在本文件置位一次。 */
+static volatile bool s_dwt_enabled = false;
+
+static void xh_dwt_enable_once(void)
+{
+#ifdef CMSIS_device_header
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0u;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+#else
+  XH_OS_DEMCR_REG |= XH_OS_DEMCR_TRCENA;
+  XH_OS_DWT_CYCCNT_REG = 0u;
+  XH_OS_DWT_CTRL_REG |= XH_OS_DWT_CYCCNTENA;
+#endif
+}
+
+static uint32_t xh_dwt_read(void)
+{
+#ifdef CMSIS_device_header
+  return DWT->CYCCNT;
+#else
+  return XH_OS_DWT_CYCCNT_REG;
+#endif
+}
+
+#else /* 无 DWT：微秒退化 */
+#define XH_OS_DWT_CYCCNT 0
+#endif
+
+uint32_t XH_OS_BSP_CycleCount(void)
+{
+#if XH_OS_DWT_CYCCNT
+  if (!s_dwt_enabled) {
+    /* 首次调用才使能；XH_IrqSave 在线程与 ISR 内语义一致，
+       双重检查保证并发首个调用也只执行一次使能动作。 */
+    const uint32_t token = XH_IrqSave();
+    if (!s_dwt_enabled) {
+      xh_dwt_enable_once();
+      s_dwt_enabled = true;
+    }
+    XH_IrqRestore(token);
+  }
+  return xh_dwt_read();
+#else
+  /* 退化模式：计数单位已是微秒（CyclesPerUs 恒为 1）。 */
+  return XH_OS_BSP_TickGet() * 1000u;
+#endif
+}
+
+uint32_t XH_OS_BSP_CyclesPerUs(void)
+{
+#if XH_OS_DWT_CYCCNT
+  /* 首次读到有效 SystemCoreClock 时计算并固定（只修正一次）；
+     SystemCoreClock 为 0（时钟尚未初始化）期间安全返回 1。 */
+  static uint32_t s_cycles_per_us = 0u;
+  if (s_cycles_per_us == 0u) {
+    const uint32_t mhz = SystemCoreClock / 1000000u;
+    if (mhz != 0u) {
+      s_cycles_per_us = mhz;
+    }
+  }
+  return (s_cycles_per_us != 0u) ? s_cycles_per_us : 1u;
+#else
+  return 1u;
+#endif
 }
 
 uint32_t XH_OS_BSP_CriticalEnter(void)

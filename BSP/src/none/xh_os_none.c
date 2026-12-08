@@ -2,6 +2,8 @@
  * @file    xh_os_none.c
  * @brief   X-HiBer OS 子系统 —— 无 RTOS（裸机轮询）后端。
  *
+ * SPDX-License-Identifier: LGPL-3.0-or-later
+ *
  * 语义：
  *   不创建线程；所有"等待"退化为非阻塞（立即返回 XH_STATUS_TIMEOUT）。
  *   时间基准来自 XH_OS_Config::tick_fn（典型为 HAL_GetTick）。
@@ -86,6 +88,23 @@ void XH_OS_BSP_Delay(uint32_t ms)
 void XH_OS_BSP_Yield(void)
 {
   XH_CompilerBarrier();
+}
+
+/* ------------------------------------------------------------------------- */
+/* 周期计数：裸机无 DWT，退化为 tick_fn 的微秒计数                            */
+/* ------------------------------------------------------------------------- */
+uint32_t XH_OS_BSP_CycleCount(void)
+{
+  /* 与 XH_OS_v1_TickGet()*1000 等价（TickGet 即本文件的 TickGet 原语）：
+     计数单位已是微秒，CyclesPerUs 恒为 1。无 tick 源时恒返回 0。 */
+  return XH_OS_BSP_TickGet() * 1000u;
+}
+
+uint32_t XH_OS_BSP_CyclesPerUs(void)
+{
+  /* 有 tick 源：微秒退化模式，换算系数恒 1；
+     完全无时间基准（未提供 tick_fn）：返回 0，调用方必须判 0。 */
+  return (s_tick_fn != nullptr) ? 1u : 0u;
 }
 
 uint32_t XH_OS_BSP_CriticalEnter(void)
