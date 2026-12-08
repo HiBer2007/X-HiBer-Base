@@ -1,6 +1,6 @@
 # 移植指南
 
-为一个新内核 / 新 RTOS 框架（以下称"目标 OS"）实现 X-HiBer-OS 后端的完整步骤。后端 = 实现一份内部原语接口 `xh_os_bsp.h`（共 21 个 `XH_OS_BSP_*` 函数）+ 在 `CMakeLists.txt` 注册一个分支。业务代码与其余 X-HiBer 库不感知任何后端细节。
+为一个新内核 / 新 RTOS 框架（以下称"目标 OS"）实现 X-HiBer-OS 后端的完整步骤。后端 = 实现一份内部原语接口 `xh_os_bsp.h`（共 23 个 `XH_OS_BSP_*` 函数）+ 在 `CMakeLists.txt` 注册一个分支。业务代码与其余 X-HiBer 库不感知任何后端细节。
 
 `xh_os_bsp.h` 是**内部接口**：除本库后端实现外，任何代码不应包含它。公开 API（`XH::OS::v1::*` 与 `XH_OS_v1_*`）永远不经条件编译感知后端，切换后端等于换一个链接目标。
 
@@ -13,13 +13,13 @@
 
 ## 2. 后端原语清单（必须全部实现）
 
-新建 `BSP/src/<name>/xh_os_<name>.c`（或 `.cpp`，若目标 OS 是 C++ API），包含 `xh_os.h` 与 `xh_os_bsp.h`，实现以下 21 个函数。任何一个缺失都会在链接期报未定义符号。
+新建 `BSP/src/<name>/xh_os_<name>.c`（或 `.cpp`，若目标 OS 是 C++ API），包含 `xh_os.h` 与 `xh_os_bsp.h`，实现以下 23 个函数。任何一个缺失都会在链接期报未定义符号。
 
 | 分组 | 函数 |
 |---|---|
 | 风格 | `XH_OS_BSP_GetStyle` |
 | 初始化 | `XH_OS_BSP_Init(cfg)`、`XH_OS_BSP_IsRunning` |
-| 时间 | `XH_OS_BSP_TickGet`、`XH_OS_BSP_Delay(ms)`、`XH_OS_BSP_Yield` |
+| 时间 | `XH_OS_BSP_TickGet`、`XH_OS_BSP_Delay(ms)`、`XH_OS_BSP_Yield`、`XH_OS_BSP_CycleCount`、`XH_OS_BSP_CyclesPerUs` |
 | 临界区 | `XH_OS_BSP_CriticalEnter`、`XH_OS_BSP_CriticalExit(token)` |
 | 线程 | `XH_OS_BSP_ThreadCreate(cfg, fn, arg, out)`、`XH_OS_BSP_ThreadTerminate(thread)`、`XH_OS_BSP_ThreadSelf` |
 | 信号量 | `XH_OS_BSP_SemCreate(initial, max)`、`XH_OS_BSP_SemWait(sem, timeout_ms)`、`XH_OS_BSP_SemPost(sem)`、`XH_OS_BSP_SemPostFromISR(sem, woken)`、`XH_OS_BSP_SemGetCount(sem)`、`XH_OS_BSP_SemDelete(sem)` |
@@ -40,6 +40,12 @@
 - `TickGet`：毫秒计数，32 位环绕。无时基可用时返回 0（none 后端的缺省行为）。
 - `Delay(ms)`：`ms == 0` 直接返回；调度器未运行时**静默返回**（不得断言、不得空转占死 CPU——除非是裸机忙等型后端且提供了 tick 源）。
 - `Yield`：无调度可让时为空操作。
+- `CycleCount`：空闲递增的周期计数，32 位环绕（回绕由调用方用无符号差值处理，@168 MHz 约 25.6 s 回绕一次）。契约：
+  - 目标有硬件周期计数器（如 Cortex-M3/M4/M7 的 DWT `CYCCNT`）时返回 CPU 周期，且**使能动作（`DEMCR.TRCENA` / `DWT.CYCCNTENA`）必须在函数内部幂等完成**——置一次静态标志，重复调用不得重复使能或清零计数器；调用方不承担任何初始化责任；
+  - 没有硬件计数器时退化为微秒计数（`TickGet() * 1000` 一类实现），此时 `CyclesPerUs` 必须返回 1（计数单位已是微秒）；
+  - `CyclesPerUs`：真周期计数时 = `SystemCoreClock / 1e6`，`SystemCoreClock` 为 0（时钟尚未初始化）时返回 1，首次读到有效时钟后把系数固定（只修正一次）；
+  - 两个函数都必须 **ISR 安全**：只读寄存器 / 只读 tick，无锁、无阻塞；
+  - 完全无时间基准时 `CyclesPerUs` 返回 **0**（调用方判 0 后不得再使用差值），绝不能在无时基时返回看似有效的计数。
 
 ### 3.3 临界区
 
@@ -73,7 +79,7 @@
 
 ### 3.7 ISR 契约（对齐 api.md 第 6 节）
 
-后端必须保证公开 API 的 ISR 规则成立：`TickGet`、`CriticalEnter/Exit`、`SemPostFromISR`、`SemGetCount` 在 ISR 内可安全调用；其余 OS 抽象调用被业务禁止进 ISR，后端不必为其做 ISR 防御，但也不得使 ISR 内的合法调用产生隐式阻塞。
+后端必须保证公开 API 的 ISR 规则成立：`TickGet`、`CycleCount`、`CyclesPerUs`、`CriticalEnter/Exit`、`SemPostFromISR`、`SemGetCount` 在 ISR 内可安全调用；其余 OS 抽象调用被业务禁止进 ISR，后端不必为其做 ISR 防御，但也不得使 ISR 内的合法调用产生隐式阻塞。
 
 ## 4. 注册到构建系统
 
@@ -117,9 +123,10 @@ elseif(XH_OS_BACKEND STREQUAL "<name>")
 
 ## 7. 移植完成核对清单
 
-- [ ] 21 个 `XH_OS_BSP_*` 全部有定义，链接无未定义符号（含 C 兼容层与 C++ 权威接口两条调用路径）。
+- [ ] 23 个 `XH_OS_BSP_*` 全部有定义，链接无未定义符号（含 C 兼容层与 C++ 权威接口两条调用路径）。
 - [ ] `XH_OS_Style` 枚举已追加新值且未改动已有数值。
 - [ ] `Init` 幂等；`cfg->tick_fn` 的消费策略已写入文档。
+- [ ] 周期计数两原语满足第 3.2 节契约：有 DWT 时幂等使能 + `SystemCoreClock / 1e6` 换算（为 0 时返回 1）；无 DWT 时微秒退化；无时基返回 0。
 - [ ] `max == 0` → `initial + 1`（`initial == 0` → 1）；`initial > max` → `nullptr`。
 - [ ] `WAIT_FOREVER` / 有限超时 / 零计数三条等待路径行为正确；无阻塞能力时立即 `TIMEOUT`。
 - [ ] `PostFromISR` 在 ISR 内可安全调用且 `*woken` 语义已写入文档。

@@ -120,6 +120,8 @@ class System {
 class Time {
  public:
   static uint32_t Millis();
+  static uint32_t Cycles();
+  static uint32_t CyclesPerUs();
   static void Delay(uint32_t ms);
   static void Yield();
 };
@@ -128,8 +130,23 @@ class Time {
 | 方法 | 语义 |
 |---|---|
 | `Millis()` | 毫秒计数（自启动起，32 位环绕） |
+| `Cycles()` | 空闲递增的周期计数（自启动起，32 位环绕；ISR 安全，无锁） |
+| `CyclesPerUs()` | 微秒换算系数：微秒 = `Cycles()` 差值 / 本值；完全无时间基准返回 0 |
 | `Delay(ms)` | 毫秒延时。none：基于 `tick_fn` 忙等，无 tick 源立即返回；cmsis_v1/v2/libxr：调度器运行时阻塞，未启动时静默返回 |
 | `Yield()` | 让出 CPU；none 为空操作 |
+
+周期计数（`Cycles()` / `CyclesPerUs()`，C 兼容层对应 `XH_OS_v1_CycleCount` / `XH_OS_v1_CyclesPerUs`）：
+
+- **真周期计数**：Cortex-M3/M4/M7（含 ARMv8-M Mainline）上为 DWT `CYCCNT`，单位为 CPU 周期，函数内部幂等使能 `DEMCR.TRCENA` 与 `DWT.CYCCNTENA`（只做一次），调用方无需任何初始化；换算系数 = `SystemCoreClock / 1e6`（时钟初始化前 `SystemCoreClock` 为 0 时返回 1，首次读到有效时钟后固定）。
+- **微秒退化**：没有硬件周期计数器的环境（Cortex-M0/M0+、非 ARM 目标）计数单位已是微秒，换算系数恒为 1。
+- **无时间基准**：`CyclesPerUs()` 返回 0，调用方必须判 0 后再使用差值，判 0 前不得做除法。
+- **32 位回绕**：回绕处理由调用方用无符号差值完成：`elapsed = now - start`（`uint32_t` 语义下回绕自动正确）。真周期计数 @168 MHz 约 **25.6 s** 回绕一次；测量长间隔请改用 `Millis()`。
+- 两函数均 ISR 安全：只读寄存器 / 只读 tick，无锁。
+
+| 调用 | cmsis_v2 | cmsis_v1 | none | libxr |
+|---|---|---|---|---|
+| `Cycles()` | DWT `CYCCNT` | DWT `CYCCNT` | `TickGet() * 1000`（微秒） | 有 CMSIS 设备头时 DWT `CYCCNT`，否则 `tick_fn() * 1000`（微秒） |
+| `CyclesPerUs()` | `SystemCoreClock / 1e6` | 同左 | 1（无 `tick_fn` 时 0） | 同 cmsis 后端；退化时 1（无 `tick_fn` 时 0） |
 
 ### 2.3 Critical
 
@@ -246,9 +263,13 @@ XH_OS_Style XH_OS_v1_GetStyle(void);
 XH_Status   XH_OS_v1_Init(const XH_OS_Config *cfg);
 bool        XH_OS_v1_IsRunning(void);
 uint32_t    XH_OS_v1_TickGet(void);
+uint32_t    XH_OS_v1_CycleCount(void);
+uint32_t    XH_OS_v1_CyclesPerUs(void);
 void        XH_OS_v1_Delay(uint32_t ms);
 void        XH_OS_v1_Yield(void);
 ```
+
+`XH_OS_v1_CycleCount` / `XH_OS_v1_CyclesPerUs` 的语义、退化规则与四后端取值见第 2.2 节。
 
 ### 3.2 临界区
 
@@ -410,7 +431,7 @@ Channel *c = chans.PopFront();
 |---|---|
 | `XH_OS_v1_SemPostFromISR`（ISR 内唯一正确的信号量释放路径） | `XH_OS_v1_SemPost`、`XH_OS_v1_SemWait`、`XH_OS_v1_SemCreate`、`XH_OS_v1_SemDelete` |
 | `XH_OS_v1_CriticalEnter` / `CriticalExit`（PRIMASK，线程与 ISR 语义一致） | `XH_OS_v1_Delay`、`XH_OS_v1_Yield` |
-| `XH_OS_v1_TickGet`、`XH_OS_v1_SemGetCount` | `XH_OS_v1_ThreadCreate`、`ThreadTerminate`、`ThreadSelf` |
+| `XH_OS_v1_TickGet`、`XH_OS_v1_CycleCount`、`XH_OS_v1_CyclesPerUs`、`XH_OS_v1_SemGetCount` | `XH_OS_v1_ThreadCreate`、`ThreadTerminate`、`ThreadSelf` |
 | 环形缓冲全部函数（按 SPSC 纪律） | `XH_OS_v1_MutexCreate` / `Lock` / `Unlock` / `Delete` |
 | 链表全部函数（需外部保证无并发访问） | `XH_OS_v1_Init` |
 | `XH_Base_StatusToString`、`XH_Base_Version`、`xh_def.h` 全部 inline 工具 | 任何在临界区内阻塞的调用 |
@@ -422,6 +443,8 @@ Channel *c = chans.PopFront();
 | 调用 | cmsis_v2 | cmsis_v1 | none | libxr |
 |---|---|---|---|---|
 | `TickGet` | `osKernelGetTickCount` | `xTaskGetTickCount` | `tick_fn()`（无则 0） | `tick_fn` 优先，否则 `LibXR::Thread::GetTime()` |
+| `CycleCount` | DWT `CYCCNT`（M3/M4/M7；无 DWT 目标退化为 `TickGet() * 1000` 微秒） | 同左 | `TickGet() * 1000`（微秒） | 有 CMSIS 设备头时 DWT `CYCCNT`；否则 `tick_fn() * 1000`（微秒，不依赖 LibXR Timebase） |
+| `CyclesPerUs` | `SystemCoreClock / 1e6`（为 0 时返回 1） | 同左 | 1；无 `tick_fn` 时 0 | 同 cmsis 后端；退化时 1，无 `tick_fn` 时 0 |
 | `Delay`（调度器运行） | `osDelay` | `vTaskDelay(pdMS_TO_TICKS(ms))` | 忙等 `tick_fn` | `LibXR::Thread::Sleep` |
 | `Delay`（调度器未启动） | 静默返回 | 静默返回 | 见左列 none 规则 | 静默返回 |
 | `IsRunning` | `osKernelGetState() == osKernelRunning` | `xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED` | 恒 false | 同 cmsis_v1 |

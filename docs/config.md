@@ -14,7 +14,7 @@ typedef struct XH_OS_Config {
 
 | 后端 | `tick_fn` 语义 |
 |---|---|
-| `none` | **必须提供**，是唯一时间基准。缺省时 `XH_OS_v1_TickGet` 恒返回 0；`XH_OS_v1_Delay` 立即返回；`XH_OS_v1_SemWait` 仍可工作（非阻塞） |
+| `none` | **必须提供**，是唯一时间基准。缺省时 `XH_OS_v1_TickGet` 恒返回 0；`XH_OS_v1_Delay` 立即返回；`XH_OS_v1_CyclesPerUs` 返回 0（无时间基准，调用方判 0）；`XH_OS_v1_SemWait` 仍可工作（非阻塞） |
 | `libxr` | 优先采用；缺省时退回 `LibXR::Thread::GetTime()`（LibXR Timebase） |
 | `cmsis_v1` / `cmsis_v2` | 完全忽略，时间基准来自内核 |
 
@@ -85,7 +85,7 @@ none 后端以静态池实现，`Init` 时清零全部槽位；超出容量时 `
 | 互斥量 | 4 个 | `XH_OS_NONE_MAX_MUTEXES` |
 | 单个信号量计数 | 0x7FFFFFFF | `XH_OS_NONE_MAX_SEM_COUNT` |
 
-其余退化语义：线程一律 `XH_STATUS_NOT_SUPPORT`；`ThreadSelf` 返回 `nullptr`；`SemWait` 计数为 0 立即 `XH_STATUS_TIMEOUT`（超时参数被忽略）；`MutexLock` 恒成功且可嵌套（最外层才恢复中断），`MutexUnlock` 在未持有时返回 `XH_STATUS_STATE_ERR`；`Yield` 为编译器屏障空操作；`Delay` 基于 `tick_fn` 忙等占满 CPU。
+其余退化语义：线程一律 `XH_STATUS_NOT_SUPPORT`；`ThreadSelf` 返回 `nullptr`；`SemWait` 计数为 0 立即 `XH_STATUS_TIMEOUT`（超时参数被忽略）；`MutexLock` 恒成功且可嵌套（最外层才恢复中断），`MutexUnlock` 在未持有时返回 `XH_STATUS_STATE_ERR`；`Yield` 为编译器屏障空操作；`Delay` 基于 `tick_fn` 忙等占满 CPU；周期计数为微秒退化：`CycleCount = TickGet() * 1000`、`CyclesPerUs = 1`。
 
 ## 6. RTOS 后端对宿主内核配置的要求
 
@@ -94,6 +94,8 @@ none 后端以静态池实现，`Init` 时清零全部槽位；超出容量时 `
 | `cmsis_v2` | 提供 `cmsis_os2.h` 与 `cmsis_os2.c`（链接 FreeRTOS）；`osThreadNew` 等由 CubeMX 工程常规提供 |
 | `cmsis_v1` | 提供 `FreeRTOS.h` / `task.h` / `semphr.h` 并链接 FreeRTOS 内核；后端**不依赖** `cmsis_os.c`（CMSIS V2 工程里它没有实现，因此直连内核 API）；`configMAX_PRIORITIES` 决定优先级映射结果 |
 | `libxr` | LibXR 要求 `configTICK_RATE_HZ == 1000`；LibXR 与宿主 HAL 使用同一套 FreeRTOS；`xTaskGetSchedulerState` 等内核查询 API 可用（LibXR 的 freertos 适配层本就依赖它们，不引入新依赖）；C++20 |
+
+周期计数的实现依赖：`cmsis_v1` / `cmsis_v2` 在 Cortex-M3/M4/M7（含 ARMv8-M Mainline）上走 DWT `CYCCNT`——需要 CMSIS 设备头可见，CubeMX 工程惯例由 `FreeRTOSConfig.h` 的 `CMSIS_device_header` 宏提供，其他工程可用同名编译宏指定；取不到该宏时按 ARMv7-M 架构固定地址直访（`SystemCoreClock` 用 CMSIS 标准声明解析）。`libxr` 后端仅在该宏可见时走 DWT（与 CMSIS 后端一致），否则退化为 `tick_fn` 的微秒计数（刻意不使用 LibXR Timebase）。Cortex-M0/M0+ 与非 ARM 目标一律自动退化为微秒计数，无需任何配置。
 
 ## 7. 临界区时序约束
 

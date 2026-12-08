@@ -26,6 +26,7 @@ STM32 嵌入式 C/C++ 支撑库：统一状态码、SPSC 无锁环形缓冲、�
 - SPSC 无锁环形缓冲：容量 2 的幂、掩码回绕无除法、`WritePtr/CommitWrite` 与 `ReadPtr/Consume` 提供跨回绕点的连续区间零拷贝访问；C++ 侧另有定长字节环 `XH_Base_StaticByteRing<N>` 与定长元素环 `XH_Base_SpscRing<T, N>`。
 - 侵入式双向链表（带哨兵、O(1) 增删、O(1) 长度），C++ 视图 `XH_Base_IntrusiveList<T>` 类型安全且零分配。
 - 线程优先级 7 档（Idle=1 … Realtime=48，与 CMSIS 对齐），cmsis_v1 后端按 `configMAX_PRIORITIES` 线性映射，任何配置下相对顺序不变。
+- 微秒级周期计数：`Time::Cycles()` / `XH_OS_v1_CycleCount`（Cortex-M3/M4/M7 为 DWT `CYCCNT`，内部幂等使能；无硬件计数器环境自动退化为微秒计数），配套 `Time::CyclesPerUs()` / `XH_OS_v1_CyclesPerUs` 换算系数；两者 ISR 安全、无锁，32 位回绕由调用方无符号差值处理（@168 MHz 约 25.6 s 回绕一次）。
 - CMSIS_V2 后端支持把线程栈放进 CCM RAM（应用实现 `XH_OS_v1_AllocThreadStack` 钩子）。
 - 双语言：C23 与 C++17（libxr 后端因 LibXR 需要 C++20，仅该后端自动抬升标准）。
 
@@ -182,6 +183,7 @@ typedef struct XH_OS_Config {
 | 互斥量 | `osMutexNew`（内核带优先级继承） | `xSemaphoreCreateMutex`（内核带优先级继承） | 可嵌套中断屏蔽（`Lock` 恒成功，超时被忽略） | `LibXR::Mutex`；有限超时为 `TryLock` + 1 ms 轮询实现 |
 | `stack_in_ccm` | 生效（需应用钩子，见下文"线程栈与 CCM"） | 忽略 | 无意义 | **不生效**（LibXR 固定动态创建） |
 | 优先级语义 | 直接作为 `osPriority_t`（数值已对齐） | 1..48 线性映射到 0..`configMAX_PRIORITIES-1` | 忽略 | 映射到 LibXR 5 档（REALTIME/HIGH/MEDIUM/LOW/IDLE） |
+| 周期计数 `CycleCount` / `CyclesPerUs` | DWT `CYCCNT` / `SystemCoreClock ÷ 1e6` | 同左 | `TickGet() × 1000` 微秒 / 1（无 `tick_fn` 时 0） | 有 CMSIS 设备头时同 CMSIS 后端，否则微秒退化 / 1（无 `tick_fn` 时 0） |
 | 信号量计数上限 | `max`（`max=0` 时为 `initial+1`） | 同左（`max==1` 时用二值信号量实现） | `max`，最大 0x7FFFFFFF | 忽略 `max`，恒为无上限计数信号量（仅当 `max!=0` 且 `initial>max` 时创建失败） |
 
 ## 行为与约束
@@ -191,7 +193,7 @@ typedef struct XH_OS_Config {
 | 类别 | 函数 | ISR 内是否可用 |
 |---|---|---|
 | 专为 ISR | `XH_OS_v1_SemPostFromISR` / `XH::OS::Semaphore::PostFromISR` | 可（这是唯一正确的 ISR 投递路径，不要用 `SemPost`） |
-| 只读查询 | `XH_OS_v1_TickGet`、`XH_OS_v1_SemGetCount`、环形缓冲全部函数、链表全部函数、`XH_Base_StatusToString` / `XH_Base_Version` | 可 |
+| 只读查询 | `XH_OS_v1_TickGet`、`XH_OS_v1_CycleCount`、`XH_OS_v1_CyclesPerUs`、`XH_OS_v1_SemGetCount`、环形缓冲全部函数、链表全部函数、`XH_Base_StatusToString` / `XH_Base_Version` | 可 |
 | 临界区 | `XH_OS_v1_CriticalEnter` / `XH_OS_v1_CriticalExit`（PRIMASK 保存/恢复，线程与 ISR 语义一致） | 可 |
 | 阻塞 / 内核调度类 | `Delay`、`Yield`、`ThreadCreate`、`ThreadTerminate`、`ThreadSelf`、`SemWait`、`SemPost`（线程版）、`MutexCreate/Lock/Unlock/Delete`、`System::Init` | **禁止** |
 
