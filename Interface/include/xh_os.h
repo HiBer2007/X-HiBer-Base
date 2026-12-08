@@ -2,6 +2,8 @@
  * @file    xh_os.h
  * @brief   X-HiBer OS 子系统的统一接口。
  *
+ * SPDX-License-Identifier: LGPL-3.0-or-later
+ *
  * 结构（与 STM32 HAL 的多实现方式一致）：
  *   本头文件只声明接口，不含任何后端条件编译。
  *   实现由"后端库"提供，编译时链接其中一个：
@@ -101,6 +103,34 @@ bool XH_OS_v1_IsRunning(void);
 /* ------------------------------------------------------------------------- */
 /** @brief 毫秒计数。 */
 uint32_t XH_OS_v1_TickGet(void);
+
+/**
+ * @brief 空闲递增的周期计数（32 位，自启动起环绕）。
+ *
+ * 语义与精度：
+ *   - Cortex-M3/M4/M7（含 ARMv8-M Mainline）上为 DWT CYCCNT，单位为 CPU 周期；
+ *     本函数内部保证已使能 DEMCR.TRCENA 与 DWT.CYCCNTENA（幂等，只做一次）；
+ *   - 没有硬件周期计数器的环境退化为微秒计数（单位已是微秒，
+ *     换算系数 XH_OS_v1_CyclesPerUs 返回 1）。
+ *
+ * ISR 安全：只读寄存器 / 只读 tick，无锁，线程与 ISR 均可调用。
+ *
+ * @note  32 位回绕由调用方用无符号差值处理：
+ *        elapsed = now - start（uint32_t 语义，回绕自动正确）。
+ *        @168 MHz 约 25.6 s 回绕一次，长间隔请改用 TickGet。
+ */
+uint32_t XH_OS_v1_CycleCount(void);
+
+/**
+ * @brief 周期计数换算为微秒的系数：微秒 = 差值 / 本返回值。
+ *
+ * 取值：
+ *   - 真 DWT 周期计数：SystemCoreClock / 1e6（时钟初始化前 SystemCoreClock
+ *     为 0 时返回 1，并在首次读到有效时钟后固定）；
+ *   - 微秒退化模式：恒为 1；
+ *   - 完全无时间基准：恒为 0，调用方必须判 0（判 0 前不得做除法）。
+ */
+uint32_t XH_OS_v1_CyclesPerUs(void);
 
 /** @brief 毫秒延时。NONE 后端：基于 tick_fn 忙等；无 tick 源时立即返回。 */
 void XH_OS_v1_Delay(uint32_t ms);

@@ -2,6 +2,8 @@
  * @file    xh_os.hpp
  * @brief   X-HiBer-OS 的权威接口（C++）。
  *
+ * SPDX-License-Identifier: LGPL-3.0-or-later
+ *
  * 这是**默认接口**：用户与其余 X-HiBer 库都直接用这里的类。
  * `xh_os.h` 里的 C 函数是浅封装兼容层，转调这些类，供 C 工程使用。
  *
@@ -25,6 +27,10 @@ class Time {
  public:
   /** @brief 毫秒计数（自启动起，32 位环绕）。 */
   static uint32_t Millis();
+  /** @brief 周期计数（自启动起，32 位环绕；ISR 安全，语义见 XH_OS_v1_CycleCount）。 */
+  static uint32_t Cycles();
+  /** @brief 微秒换算系数：微秒 = Cycles 差值 / 本值；无时间基准返回 0。 */
+  static uint32_t CyclesPerUs();
   /** @brief 毫秒延时。 */
   static void Delay(uint32_t ms);
   /** @brief 让出 CPU。 */

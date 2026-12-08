@@ -2,6 +2,8 @@
  * @file    xh_os.cpp
  * @brief   X-HiBer-OS 的权威实现（C++）+ C 兼容层（浅封装转调）。
  *
+ * SPDX-License-Identifier: LGPL-3.0-or-later
+ *
  * 调用链：
  *   用户 / 其余库  →  XH::OS::*（本文件上半部分）
  *   C 工程        →  XH_OS_*（本文件下半部分，仅转调上面的类）
@@ -20,6 +22,16 @@ namespace OS {
 uint32_t Time::Millis()
 {
   return XH_OS_BSP_TickGet();
+}
+
+uint32_t Time::Cycles()
+{
+  return XH_OS_BSP_CycleCount();
+}
+
+uint32_t Time::CyclesPerUs()
+{
+  return XH_OS_BSP_CyclesPerUs();
 }
 
 void Time::Delay(uint32_t ms)
@@ -177,6 +189,16 @@ bool XH_OS_v1_IsRunning(void)
 uint32_t XH_OS_v1_TickGet(void)
 {
   return XH::OS::Time::Millis();
+}
+
+uint32_t XH_OS_v1_CycleCount(void)
+{
+  return XH::OS::Time::Cycles();
+}
+
+uint32_t XH_OS_v1_CyclesPerUs(void)
+{
+  return XH::OS::Time::CyclesPerUs();
 }
 
 void XH_OS_v1_Delay(uint32_t ms)
